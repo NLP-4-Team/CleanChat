@@ -1,0 +1,22 @@
+# 비밀값
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# LLM 캐시·실험 산출물
+.cache/
+eval/results/
+
+# 에디터·OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

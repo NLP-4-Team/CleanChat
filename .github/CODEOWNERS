@@ -1,0 +1,16 @@
+# 파일별 리뷰어 자동 지정 (노션 '협업 규칙'의 교차 리뷰 표 기준)
+# TODO: <A>, <B>, <C>는 팀원 GitHub 아이디로 바꿉니다. 예: @jung32111
+# 아이디를 채우기 전까지는 이 파일이 동작하지 않아도 문제없습니다.
+
+/app/normalize.py     @<C>
+/app/filter.py        @<C>
+/app/tfidf_filter.py  @<C>
+/app/sanction.py      @<B>
+/app/main.py          @<B>
+/static/              @<B>
+/app/schemas.py       @<A> @<C>
+/app/judge.py         @<A> @<C>
+/app/pipeline.py      @<A> @<C>
+/eval/                @<A> @<C>
+/data/                @<B>
+/docs/                @<B>

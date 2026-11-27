@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>채팅 시뮬레이터</title>
+<style>
+  body { font-family: sans-serif; max-width: 720px; margin: 2rem auto; }
+  #log { border: 1px solid #ccc; height: 360px; overflow-y: auto; padding: .5rem; }
+  .meta { color: #888; font-size: .8rem; }
+</style>
+</head>
+<body>
+<!-- 임시 화면 (담당: C). 파이프라인 연결 확인용 최소 구현입니다. -->
+<h1>채팅 시뮬레이터 (임시)</h1>
+<div id="log"></div>
+<form id="f">
+  <input id="user" value="서폿" size="6">
+  <select id="team"><option>아군</option><option>적군</option></select>
+  <input id="text" placeholder="메시지를 입력하세요" size="40" required>
+  <button>전송</button>
+</form>
+<p><a href="/admin">관리자 대시보드</a></p>
+<script>
+const log = document.getElementById("log");
+document.getElementById("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = {
+    user_id: user.value, team: team.value, text: text.value, ts: Date.now() / 1000,
+  };
+  const res = await fetch("/api/chat", {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+  });
+  const r = await res.json();
+  const line = document.createElement("div");
+  line.textContent = `[${r.team}] ${r.user_id}: ${r.display_text || "(채팅 금지 중)"}`;
+  const meta = document.createElement("span");
+  meta.className = "meta";
+  meta.textContent = `  ${r.tag} · ${r.stage} · ${r.latency_ms}ms`;
+  line.appendChild(meta);
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+  text.value = "";
+});
+</script>
+</body>
+</html>

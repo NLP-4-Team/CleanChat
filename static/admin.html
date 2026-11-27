@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>관리자 대시보드</title>
+<style>body { font-family: sans-serif; max-width: 720px; margin: 2rem auto; } td, th { padding: .3rem .8rem; }</style>
+</head>
+<body>
+<!-- 임시 화면 (담당: C) -->
+<h1>관리자 대시보드 (임시)</h1>
+<table><thead><tr><th>유저</th><th>누적 벌점</th><th>상태</th></tr></thead><tbody id="rows"></tbody></table>
+<button id="reset">전체 초기화</button>
+<p><a href="/">채팅 시뮬레이터</a></p>
+<script>
+async function load() {
+  const users = await (await fetch("/api/users")).json();
+  rows.innerHTML = users.map(u => `<tr><td>${u.user_id}</td><td>${u.score}</td><td>${u.status}</td></tr>`).join("");
+}
+document.getElementById("reset").onclick = async () => { await fetch("/api/reset", {method: "POST"}); load(); };
+load(); setInterval(load, 2000);
+</script>
+</body>
+</html>
