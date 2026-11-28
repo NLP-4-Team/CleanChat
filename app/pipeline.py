@@ -77,7 +77,7 @@ def process(msg: Msg) -> ProcessResult:
         )
 
     # ④ HOLD → LLM 맥락 판정
-    judgement = judge(msg, recent)
+    judgement = judge(msg, recent, filt=filt, warned=sanction.get_state(msg.user_id).status != "정상")
     if judgement.verdict == "악성":
         state = sanction.apply_sanction(msg.user_id, judgement)
         display = _mask(msg.text)
