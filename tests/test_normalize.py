@@ -98,7 +98,9 @@ def test_dictionary_extension(tmp_path, monkeypatch):
     path = tmp_path / "badwords.txt"
     path.write_text("# 팀 사전에 추가된 항목\n멍청이\n", encoding="utf-8")
     monkeypatch.setattr(module, "_WORDLIST", path)
-    assert normalize("멍 @ 청 1 이").normalized_message == "멍청이"
+    assert normalize("멍@청1이").normalized_message == "멍청이"
+    # 새 사전 항목을 추가해도 공백 결합까지 자동 허용되지는 않는다.
+    assert normalize("멍 @ 청 1 이").normalized_message == "멍 @ 청 1 이"
 
 
 def test_all_dictionary_korean_entries():
@@ -107,7 +109,7 @@ def test_all_dictionary_korean_entries():
     import re
     for word in module._DEFAULT_WORDS:
         if len(word) > 1 and re.fullmatch(r"[가-힣ㄱ-ㅣ]+", word):
-            result = normalize(" @1 ".join(word))
+            result = normalize("@1".join(word))
             assert result.normalized_message == word, word
 
 
@@ -158,3 +160,32 @@ def test_team_dictionary_entries_preserved(filename):
         assert result.original_message == word
         assert result.normalized_message == word, (filename, word, result)
         assert normalize(result.normalized_message).normalized_message == word
+
+
+@pytest.mark.parametrize("text", [
+    "개 새로 산 스킨", "1 시 바로 갈게", "병 신발 샀음", "애 비 와서",
+    "개 새끼손가락", "시 발점부터", "애 미리 와서", "한 남자가 왔다",
+    "개 새 로 산 스킨", "시 바 로 갈게", "애 비", "애 미", "개 새",
+    "개 새끼", "씨 발언은", "씨앗 발", "병 신발", "병\t신발 샀음",
+    "개 @ 새로 산 스킨", "병 1 신발 샀음", "시\n발",
+])
+def test_space_join_preserves_normal_word_boundaries(text):
+    result = normalize(text)
+    assert result.original_message == text
+    assert result.normalized_message == text
+    assert normalize(result.normalized_message).normalized_message == text
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("씨 발", "씨발"), ("씨   발", "씨발"), ("씨\t발", "씨발"),
+    ("(씨 발)", "(씨발)"), ("야 씨 발 진짜", "야 씨발 진짜"),
+    ("ㅅ ㅂ", "ㅅㅂ"), ("개 새 끼", "개새끼"), ("병 신", "병신"),
+    ("시 1 발", "시발"), ("씨 @ 발", "씨발"),
+    ("시1발", "시발"), ("시@발", "시발"), ("개1새2끼", "개새끼"),
+    ("개 @ 새 @ 끼", "개새끼"), ("씨 발! 씨 발!", "씨발! 씨발!"),
+])
+def test_explicit_space_join_and_symbol_obfuscation(text, expected):
+    result = normalize(text)
+    assert result.original_message == text
+    assert result.normalized_message == expected
+    assert normalize(expected).normalized_message == expected
