@@ -1,7 +1,8 @@
 """채팅 정규화: 원문 보존, 사전 기반 우회 정리, 두벌식 변환, 자모 분리.
 
-정규화는 판정하지 않는다. 공백/숫자 제거는 사전 표현에만 적용하여
-일반 문장과 1ㄷ1, 3데스 등을 보존한다. ^^ 같은 신호는 제거하지 않는다.
+정규화는 판정하지 않는다. 숫자/기호 제거는 사전 표현에 적용한다.
+공백 결합은 명시적으로 허용한 표현이 한 글자 토큰으로 분리된 경우만 적용한다.
+일반 문장과 1ㄷ1, 3데스, ^^ 같은 신호는 보존한다.
 영타는 전체 토큰이 완성 음절로 조합되는 경우만 변환한다. 이는 의미 판별이
 아닌 구조적 휴리스틱이므로 정상 영문 예외는 _ENGLISH_KEEP에 추가한다.
 """
@@ -38,6 +39,13 @@ _ENGLISH_KEEP = frozenset(
 )
 # 비꼼 신호 (^, ;, ?)와 줄바꿈은 제거하지 않는다.
 _GAP = r"[0-9 \t!@#$%&*()_+\-=|\\/:.,~·\[\]{}<>]*"
+# 짧고 문맥상 중의적인 애비/애미/개새/시바 등은 공백 결합하지 않는다.
+# 목록에 추가할 때 정상 문장 경계 테스트를 반드시 함께 작성한다.
+_SPACE_JOIN_WORDS = frozenset({
+    "씨발", "시발", "씨팔", "씨빨", "씨벌", "시벌", "쉬발",
+    "개새끼", "개새기", "개색기", "개색끼", "씹새끼",
+    "병신", "븅신", "빙신", "지랄", "개지랄", "느금마",
+})
 
 
 def _wordlist() -> tuple[str, ...]:
@@ -58,7 +66,8 @@ def _patterns(words: tuple[str, ...]):
     variants = [(w, w) for w in words if len(w) > 1]
     variants += [(_decompose_to_jamo(w), w) for w in words if re.search(r"[가-힣]", w)]
     variants.sort(key=lambda item: -len(item[0]))
-    return tuple((re.compile(_GAP.join(map(re.escape, spelling))), word)
+    return tuple((re.compile(_GAP.join(map(re.escape, spelling))), word,
+                  re.compile((_GAP[:-1] + "+").join(map(re.escape, spelling))))
                  for spelling, word in variants)
 
 
@@ -112,8 +121,21 @@ def _convert_keyboard_tokens(text: str, words: tuple[str, ...]) -> str:
 
 
 def _clean_obfuscation(text: str, words: tuple[str, ...]) -> str:
-    for pattern, replacement in _patterns(words):
-        text = pattern.sub(replacement, text)
+    for pattern, replacement, separated in _patterns(words):
+        def replace(match):
+            raw = match.group()
+            if not re.search(r"\s", raw):
+                return replacement
+            permitted = (replacement in _SPACE_JOIN_WORDS
+                         or re.fullmatch(r"[ㄱ-ㅎ]{2,}", replacement))
+            start, end = match.span()
+            # 긴 정상 단어의 일부를 떼어 합치거나, 이미 붙은 글자 묶음과 합치지 않음.
+            left_attached = start > 0 and re.match(r"\w", text[start - 1])
+            right_attached = end < len(text) and re.match(r"\w", text[end])
+            if permitted and not left_attached and not right_attached and separated.fullmatch(raw):
+                return replacement
+            return raw
+        text = pattern.sub(replace, text)
     return text
 
 
