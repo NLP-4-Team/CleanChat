@@ -62,12 +62,6 @@ def is_banned(user_id: str) -> bool:
         return state is not None and (state.banned_until or 0) > now
 
 
-def all_states() -> list[SanctionState]:
-    with _ledger_lock:
-        now = time.time()
-        return [state.model_copy(update={"status": _calculate_status(state, now)}) for state in _ledger.values()]
-
-
 def reset() -> None:
     with _ledger_lock:
         _ledger.clear()
