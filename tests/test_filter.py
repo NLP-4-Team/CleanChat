@@ -199,3 +199,18 @@ def test_all_actual_weak_signals_alone_pass():
     from app.filter import _wordlists
     for word in _wordlists().weak:
         assert filter_msg(normalize(word), []).decision == "PASS", word
+
+
+@pytest.mark.parametrize("text", [
+    "개 새로 산 스킨", "1 시 바로 갈게", "병 신발 샀음", "애 비 와서",
+    "시 발점부터 보자", "한 남자가 왔다", "개 @ 새로 산 스킨",
+])
+def test_review_normal_spacing_is_not_turned_into_abuse(text):
+    norm = normalize(text)
+    assert norm.normalized_message == text
+    assert filter_msg(norm, []).decision == "PASS"
+
+
+@pytest.mark.parametrize("text", ["씨 발", "ㅅ ㅂ", "개 새 끼", "시 1 발", "시@발"])
+def test_explicit_obfuscation_still_blocks_after_space_fix(text):
+    assert filter_msg(normalize(text), []).decision == "BLOCK"
