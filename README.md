@@ -26,7 +26,8 @@
 5. [실험](#5-실험)
 6. [사용 방법](#6-사용-방법)
 7. [한계](#7-한계)
-8. [팀](#8-팀)
+8. [저장소 구조](#8-저장소-구조)
+9. [팀과 협업](#9-팀과-협업)
 
 ---
 
@@ -216,7 +217,28 @@ python -m scripts.try_judge --data data/dev.csv --version v1 --model gpt-4o-mini
 
 ---
 
-## 8. 팀
+## 8. 저장소 구조
+
+```text
+nlp-final-project
+├── app/
+│   ├── normalize.py    정규화
+│   ├── filter.py       1차 필터
+│   ├── judge.py        LLM 맥락 판정
+│   ├── sanction.py     제재
+│   ├── pipeline.py     단계 연결
+│   └── main.py         API 서버
+├── static/             채팅 시뮬레이터와 관리자 대시보드
+├── data/               사전과 평가 데이터
+├── docs/               라벨 기준과 설계 문서
+├── eval/               비교 실험 평가
+├── scripts/            LLM 단독 채점
+└── tests/              pytest 테스트
+```
+
+---
+
+## 9. 팀과 협업
 
 | 사진 | 이름 | 맡은 일 |
 | :-: | --- | --- |
@@ -224,3 +246,19 @@ python -m scripts.try_judge --data data/dev.csv --version v1 --model gpt-4o-mini
 | <img src="https://github.com/jung32111.png" width="60" alt="신정우 GitHub 프로필"> | [신정우](https://github.com/jung32111) | LLM 판정, 전체 연결, 실험 |
 | <img src="https://github.com/jominho37.png" width="60" alt="조민호 GitHub 프로필"> | [조민호](https://github.com/jominho37) | 제재, API 서버, 시연 화면 |
 | <img src="https://github.com/yuupl0125.png" width="60" alt="조재호 GitHub 프로필"> | [조재호](https://github.com/yuupl0125) | PM, 라벨 기준과 데이터, 발표 |
+
+### 일정
+
+| 날짜 | 목표 |
+| --- | --- |
+| 12월 2일 | 1차 통합 |
+| 12월 5일 | 필수 데모 |
+| 12월 9일 | 비교 실험 |
+| 12월 14일 | 발표와 제출 |
+
+### 협업 방식
+
+- 이슈 하나마다 브랜치를 하나 만들고 `develop`으로 PR을 올립니다.
+- PR은 리뷰를 받은 뒤에 합칩니다.
+- 브랜치와 커밋 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md)에 있습니다.
+- 작업 보드와 회의 기록은 노션에서 관리합니다.
