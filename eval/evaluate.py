@@ -36,7 +36,7 @@ from pathlib import Path
 
 from app import judge as judge_mod
 from app.filter import filter_msg
-from app.normalize import normalize
+from app.normalize import _decompose_to_jamo, normalize
 from app.schemas import FilterResult, Msg, NormResult
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -134,7 +134,9 @@ def _decision_to_pred(filt: FilterResult) -> str:
 
 
 def predict_dict(row: Row) -> Prediction:
-    norm = NormResult(original_message=row.text, normalized_message=row.text, jamo=row.text)
+    # 정규화 유무만 비교하도록 jamo도 정규화 없이 원문을 그대로 자모 분해한다.
+    norm = NormResult(original_message=row.text, normalized_message=row.text,
+                      jamo=_decompose_to_jamo(row.text))
     filt = filter_msg(norm, row.context, warned=False)
     return Prediction(_decision_to_pred(filt), filt.decision, False)
 

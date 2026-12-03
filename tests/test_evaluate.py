@@ -148,6 +148,16 @@ def test_dict_skips_normalization():
     assert ev.predict_norm_dict(row).decision == "BLOCK"
 
 
+def test_dict_norm_result_is_raw_decomposition(monkeypatch):
+    # dict는 정규화만 빠지고 jamo는 원문을 그대로 자모 분해한 값이어야 한다.
+    seen = []
+    monkeypatch.setattr(ev, "filter_msg", lambda norm, recent, warned=False: (
+        seen.append(norm) or ev.FilterResult(decision="PASS", score=0.0)))
+    ev.predict_dict(_row("씨1발 ㅋㅋ", "악성"))
+    assert seen[0].normalized_message == "씨1발 ㅋㅋ"
+    assert seen[0].jamo == "ㅆㅣ1ㅂㅏㄹ ㅋㅋ"
+
+
 def test_hybrid_follows_pipeline_rule(fake_judge):
     ctx = "[아군] 서폿: 탑 또 죽었네 | [아군] 정글: 벌써 세 번째야"
     rows = [
