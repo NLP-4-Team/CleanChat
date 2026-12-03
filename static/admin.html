@@ -2,28 +2,70 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>관리자 대시보드</title>
-<style>body { font-family: sans-serif; max-width: 720px; margin: 2rem auto; } td, th { padding: .3rem .8rem; }</style>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>관리자 대시보드 | CleanChat</title>
+<link rel="icon" href="static/logo/favicon.svg">
+<link rel="stylesheet" href="static/common.css">
+<script src="static/common.js" defer></script>
+<script src="static/admin.js" defer></script>
 </head>
 <body>
-<!-- 임시 화면 (담당: C) -->
-<h1>관리자 대시보드 (임시)</h1>
-<table><thead><tr><th>유저</th><th>누적 벌점</th><th>상태</th></tr></thead><tbody id="rows"></tbody></table>
-<button id="reset">전체 초기화</button>
-<p><a href="/">채팅 시뮬레이터</a></p>
-<script>
-async function load() {
-  const users = await (await fetch("/api/users")).json();
-  rows.replaceChildren(...users.map(u => {
-    const row = document.createElement("tr");
-    for (const value of [u.user_id, u.score, u.status]) {
-      row.append(Object.assign(document.createElement("td"), { textContent: value }));
-    }
-    return row;
-  }));
-}
-document.getElementById("reset").onclick = async () => { await fetch("/api/reset", {method: "POST"}); load(); };
-load(); setInterval(load, 2000);
-</script>
+
+<div class="layout layout--admin">
+  <nav class="dock" aria-label="화면 이동">
+    <img class="dock__logo" src="static/logo/app-icon.svg" alt="CleanChat">
+    <a class="dock__item" href="./">
+      <svg class="dock__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>
+      채팅
+    </a>
+    <a class="dock__item" href="admin" aria-current="page">
+      <svg class="dock__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>
+      대시보드
+    </a>
+  </nav>
+
+  <main class="stats">
+    <h1 class="visually-hidden">관리자 대시보드</h1>
+
+    <section class="widget" aria-labelledby="messageCountTitle">
+      <header class="widget__head"><h2 class="widget__title" id="messageCountTitle">전체 메시지</h2></header>
+      <div class="widget__body"><p class="stat__value" id="messageCount">0</p></div>
+    </section>
+    <section class="widget" aria-labelledby="blockedCountTitle">
+      <header class="widget__head"><h2 class="widget__title" id="blockedCountTitle">차단</h2></header>
+      <div class="widget__body"><p class="stat__value" id="blockedCount">0</p></div>
+    </section>
+    <section class="widget" aria-labelledby="llmRatioTitle">
+      <header class="widget__head"><h2 class="widget__title" id="llmRatioTitle">LLM 호출 비율</h2></header>
+      <div class="widget__body">
+        <p class="stat__value" id="llmRatio">0%</p>
+        <p class="stat__hint">금지 중 메시지 제외, LLM으로 넘어간 비율</p>
+      </div>
+    </section>
+    <section class="widget" aria-labelledby="averageLatencyTitle">
+      <header class="widget__head"><h2 class="widget__title" id="averageLatencyTitle">평균 처리 시간</h2></header>
+      <div class="widget__body"><p class="stat__value" id="averageLatency">0 ms</p></div>
+    </section>
+
+    <section class="widget users" aria-labelledby="usersTitle">
+      <header class="widget__head">
+        <h2 class="widget__title" id="usersTitle">유저별 제재 상태</h2>
+        <button class="button" id="resetButton" type="button">전체 초기화</button>
+      </header>
+      <p class="alert" id="errorLine" role="alert" hidden></p>
+      <div class="widget__body">
+        <table class="user-table">
+          <thead>
+            <tr><th scope="col">유저</th><th scope="col">팀</th><th scope="col" class="num">누적 벌점</th><th scope="col">상태</th><th scope="col" class="num">금지 남은 시간</th></tr>
+          </thead>
+          <tbody id="userRows"></tbody>
+        </table>
+        <p class="empty" id="usersEmpty" hidden><strong>아직 채팅한 유저가 없습니다</strong><span>채팅 시뮬레이터에서 메시지를 보내면 여기에 나옵니다</span></p>
+        <p class="empty" id="usersUnknown" hidden><strong>유저 정보를 아직 확인하지 못했습니다</strong></p>
+      </div>
+    </section>
+  </main>
+</div>
+
 </body>
 </html>
