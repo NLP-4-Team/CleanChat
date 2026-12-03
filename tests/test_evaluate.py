@@ -131,14 +131,33 @@ def test_tfidf_skipped_when_missing(monkeypatch):
 
 
 # ───────────── 방식별 동작 ─────────────
-def test_dict_and_norm_dict_hold_counts_as_normal():
+def test_dict_and_norm_dict_never_hold():
+    # 기준선 모드는 보류 처리가 없으므로 full에서 HOLD인 비꼼 표현도 PASS(정상)가 된다.
     rows = [_row("와 진짜 잘한다^^", "악성", "맥락의존", "[아군] 서폿: 탑 또 죽었네")]
     for mode in ("dict", "norm_dict"):
         r = ev.run_mode(mode, rows, ev.PREDICTORS[mode])
-        assert r.preds[0].decision == "HOLD"
+        assert r.preds[0].decision == "PASS"
         assert r.preds[0].pred == "정상"
-        assert r.hold_count == 1
+        assert r.hold_count == 0
         assert r.llm_call_rate == 0.0
+
+
+def test_hold_counts_as_normal(monkeypatch):
+    # 필터가 HOLD를 내더라도 사전 방식에서는 정상으로 집계한다.
+    monkeypatch.setattr(ev, "filter_msg", lambda norm, recent, mode="full", warned=False:
+                        ev.FilterResult(decision="HOLD", score=0.5))
+    r = ev.run_mode("dict", [_row("아무 말", "악성")], ev.predict_dict)
+    assert r.preds[0].pred == "정상"
+    assert r.hold_count == 1
+
+
+def test_baselines_pass_filter_mode(monkeypatch):
+    modes = []
+    monkeypatch.setattr(ev, "filter_msg", lambda norm, recent, mode="full", warned=False: (
+        modes.append(mode) or ev.FilterResult(decision="PASS", score=0.0)))
+    ev.predict_dict(_row("시발점", "정상"))
+    ev.predict_norm_dict(_row("시발점", "정상"))
+    assert modes == ["dict_only", "norm_dict"]
 
 
 def test_dict_skips_normalization():
@@ -151,7 +170,7 @@ def test_dict_skips_normalization():
 def test_dict_norm_result_is_raw_decomposition(monkeypatch):
     # dict는 정규화만 빠지고 jamo는 원문을 그대로 자모 분해한 값이어야 한다.
     seen = []
-    monkeypatch.setattr(ev, "filter_msg", lambda norm, recent, warned=False: (
+    monkeypatch.setattr(ev, "filter_msg", lambda norm, recent, mode="full", warned=False: (
         seen.append(norm) or ev.FilterResult(decision="PASS", score=0.0)))
     ev.predict_dict(_row("씨1발 ㅋㅋ", "악성"))
     assert seen[0].normalized_message == "씨1발 ㅋㅋ"

@@ -7,7 +7,8 @@
 4. llm        LLM 단독 (필터 없이 모든 메시지 → judge)
 5. hybrid     정규화 → 필터 → HOLD만 judge (pipeline과 같은 규칙)
 
-dict·norm_dict의 HOLD는 최종 판정이 아니므로 "정상"으로 집계하고 HOLD 건수를 따로 기록합니다.
+dict·norm_dict는 filter_msg의 기준선 모드(dict_only·norm_dict)로 실행되어 PASS/BLOCK만 나옵니다.
+(HOLD가 나오더라도 최종 판정이 아니므로 "정상"으로 집계하고 HOLD 건수를 따로 기록합니다.)
 각 행은 독립적으로 평가합니다. pipeline.process()는 제재 상태와 대화 기록이 누적되므로 쓰지 않고,
 같은 흐름을 이 파일에서 직접 재현합니다(warned는 항상 False).
 
@@ -137,12 +138,12 @@ def predict_dict(row: Row) -> Prediction:
     # 정규화 유무만 비교하도록 jamo도 정규화 없이 원문을 그대로 자모 분해한다.
     norm = NormResult(original_message=row.text, normalized_message=row.text,
                       jamo=_decompose_to_jamo(row.text))
-    filt = filter_msg(norm, row.context, warned=False)
+    filt = filter_msg(norm, row.context, mode="dict_only", warned=False)
     return Prediction(_decision_to_pred(filt), filt.decision, False)
 
 
 def predict_norm_dict(row: Row) -> Prediction:
-    filt = filter_msg(normalize(row.text), row.context, warned=False)
+    filt = filter_msg(normalize(row.text), row.context, mode="norm_dict", warned=False)
     return Prediction(_decision_to_pred(filt), filt.decision, False)
 
 
