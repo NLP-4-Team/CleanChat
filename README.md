@@ -1,69 +1,226 @@
-# 🎮 맥락 기반 게임 채팅 악성 발언 탐지·제재 시스템
+<div align="center">
 
-> CS1544 자연어처리 기말 팀 프로젝트 · 4팀
+# CleanChat
 
-게임 채팅 메시지를 **정규화 → 1차 필터 → (애매할 때만) LLM 맥락 판정** 순서로 검사하고, 악성이면 벌점을 쌓아 **경고 → 채팅 금지 → 신고**로 단계별 제재합니다. 빠르고 비용이 없는 1차 필터가 대부분을 처리하고, 맥락이 필요한 메시지만 LLM에 넘기는 하이브리드 구조입니다.
+<img width="720" alt="CleanChat 배너. 채팅 시뮬레이터의 판정 상세 화면과 팀원 이름" src="https://raw.githubusercontent.com/NLP-4-Team/.github/main/profile/banner.png" />
 
-## 처리 흐름
+### 바꿔 쓴 욕설부터 비꼬는 말까지
 
+**게임 채팅 악성 발언을 맥락과 함께 판정하고 제재합니다**
+
+[**프로젝트 소개**](https://github.com/NLP-4-Team) | [**사용 방법**](#6-사용-방법) | [**위키**](https://github.com/NLP-4-Team/nlp-final-project/wiki)
+
+[![CI](https://github.com/NLP-4-Team/nlp-final-project/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/NLP-4-Team/nlp-final-project/actions/workflows/ci.yml)
+![Python 3.11](https://img.shields.io/badge/python-3.11-3776AB)
+
+</div>
+
+---
+
+## 목차
+
+1. [프로젝트 개요](#1-프로젝트-개요)
+2. [시연](#2-시연)
+3. [데이터](#3-데이터)
+4. [방법](#4-방법)
+5. [실험](#5-실험)
+6. [사용 방법](#6-사용-방법)
+7. [한계](#7-한계)
+8. [팀](#8-팀)
+
+---
+
+## 1. 프로젝트 개요
+
+**문제 정의**
+
+- 욕은 사전을 피해 갑니다(`닥1쳐`).
+- 조롱에는 욕이 없습니다(`와 진짜 잘한다^^`).
+- 그래서 단어 사전만으로는 판정하기 어렵습니다.
+
+**개발 목표**
+
+- 사전으로 판단할 수 있는 메시지는 바로 처리합니다.
+- 더 살펴봐야 하는 메시지만 앞 대화와 함께 LLM으로 판정합니다.
+- 악성이면 벌점을 쌓아 단계별로 제재합니다.
+
+### 처리 흐름
+
+```text
+채팅 입력 → 채팅금지 확인 → 정규화 → 1차 필터 ─┬─ PASS  → 그대로 표시
+                                              ├─ BLOCK → 가리고 제재
+                                              └─ HOLD  → LLM 맥락 판정 → 악성이면 가리고 제재
 ```
-채팅 입력 (C)
-  → 채팅 금지 확인 (C)
-  → 정규화 (A) → 1차 필터 (A) ─┬─ PASS  → 화면 표시
-                               ├─ BLOCK → 제재 (C)
-                               └─ HOLD  → LLM 맥락 판정 (B) → (악성이면) 제재 (C)
-  → 채팅 화면 · 관리자 대시보드 반영 (C)
 
-전체 연결: app/pipeline.py (B)
+---
+
+## 2. 시연
+
+<img width="720" alt="필터가 차단한 메시지의 판정 상세" src="https://github.com/user-attachments/assets/8955aec5-c07f-498c-b228-ab839298bb25" />
+
+> 차단된 메시지를 누르면 판정 결과와 이유가 나옵니다.
+
+<img width="720" alt="관리자 대시보드" src="https://github.com/user-attachments/assets/2ea9cffa-3f7b-4c00-808f-0af4e9f0acf7" />
+
+> 관리자 대시보드에서 채팅 통계와 유저별 제재 상태를 봅니다.
+
+---
+
+## 3. 데이터
+
+| 자료 | 수 | 용도 |
+| --- | ---: | --- |
+| 욕설 사전 | 113 | 정확히 맞으면 차단, 비슷하면 LLM 판정으로 |
+| 허용 표현 | 59 | `개잘함`처럼 욕처럼 보이는 정상 은어를 차단에서 제외 |
+| 비꼼 신호 | 강한 51, 약한 19 | 강한 신호가 있으면 LLM 판정으로, 약한 신호만으로는 넘기지 않음 |
+| few-shot 예시 | 8 | LLM 프롬프트 예시 (기본 설정에서는 쓰지 않음) |
+| 개발용 데이터 | 50 (계획 80) | 사전과 프롬프트 조정 |
+| 평가용 데이터 | 0 (계획 200) | 최종 비교 실험에만 사용 |
+
+> **출처**: 욕설 사전은 [doublems/korean-bad-words](https://github.com/doublems/korean-bad-words), [yoonheyjung/badwords-ko](https://github.com/yoonheyjung/badwords-ko)(MIT)를 참고해 팀이 정리했습니다.
+
+> **라벨**: 메시지마다 악성 여부, 유형, 심각도(0~5)를 붙입니다. 유형별 기준은 [`docs/label_guide.md`](docs/label_guide.md)에 있습니다.
+
+> **평가용 데이터**: 팀원이 직접 작성하고 AI로 만들지 않습니다. 최종 실험 전까지 조정에 쓰지 않습니다.
+
+---
+
+## 4. 방법
+
+### 정규화
+
+> 끼워 넣은 숫자와 기호를 지우고, 영문 자판으로 친 글자를 한글로 바꿔 사전과 비교합니다. 바꾼 문자열은 판정에만 씁니다.
+
+| 입력 | 정규화 결과 | 바꾼 방법 |
+| --- | --- | --- |
+| `닥1쳐` | `닥쳐` | 끼워 넣은 숫자 제거 |
+| `qkqh` | `바보` | 영문 자판 입력을 한글로 변환 |
+| `ㅋㅋㅋㅋㅋㅋ` | `ㅋㅋ` | 반복 문자 축약 |
+| `1ㄷ1` | `1ㄷ1` | 숫자가 섞인 게임 용어는 그대로 |
+
+### 1차 필터
+
+> 메시지마다 통과(PASS), 차단(BLOCK), 보류(HOLD) 중 하나를 정합니다. 자세한 기준은 [`docs/filter_design.md`](docs/filter_design.md)에 있습니다.
+
+- **BLOCK**: 사전에 있는 욕과 정확히 맞는 경우
+- **허용 표현**: `개잘함`, `킬각` 같은 게임 은어는 그 표현만으로 차단하지 않음
+- **HOLD**: 바로 차단하지 않은 메시지 중 사전과 비슷한 표현, 강한 비꼼 신호(`^^`, `잘한다`), 경고 상태 중 하나에 해당하는 경우
+- **PASS**: 나머지
+
+### LLM 맥락 판정
+
+> 보류한 메시지만 앞 대화 최대 8줄과 함께 판정합니다. 자세한 설계는 [`docs/prompt_design.md`](docs/prompt_design.md)에 있습니다.
+
+출력 예시:
+
+```json
+{"reason": "직전 대화에서 같은 유저를 반복해서 비꼼", "verdict": "악성", "category": "조롱", "severity": 2}
 ```
 
-## 레포 구조
+- **모델**: 기본값 `gpt-4o-mini`, temperature 0
+- **형식이 틀릴 때**: 고칠 수 있으면 보정하고, 그래도 틀리면 한 번 다시 묻습니다.
+- **판정에 실패하면**: API 호출이 3초 안에 끝나지 않거나(기본값), API 오류가 나거나, 다시 물어도 형식이 틀리면 정상으로 처리합니다. 장애 때문에 잘못 제재하지 않기 위해서입니다.
 
-```
-app/
-├─ schemas.py       공통 자료형                 B
-├─ normalize.py     정규화                      A
-├─ filter.py        1차 필터                    A
-├─ judge.py         LLM 맥락 판정               B
-├─ pipeline.py      전체 연결                   B
-├─ sanction.py      제재·벌점 장부              C
-└─ main.py          FastAPI 서버                C
-static/             index.html(채팅), admin.html(대시보드)   C
-data/               사전·few-shot·테스트셋     D
-docs/               라벨 기준표                 D
-tests/              테스트                      A, B, C
-eval/evaluate.py    비교 실험                   B
-```
+### 제재
 
-모든 모듈에는 **임시 구현**이 들어 있어서 처음부터 전체 흐름이 돌아갑니다. 각자 자기 파일의 `TODO`만 실제 구현으로 바꾸면 됩니다. 입출력 형식은 `app/schemas.py`를 따릅니다.
+> 악성 메시지마다 심각도만큼 벌점이 쌓입니다. 1차 필터가 차단한 메시지는 심각도 3입니다.
 
-## 시작하기
+예를 들어 사전에 있는 욕을 두 번 보내면 6점이 되어 60초 동안 채팅할 수 없습니다.
+
+| 누적 벌점 | 상태 | 달라지는 것 |
+| --- | --- | --- |
+| 0~2점 | 정상 | 없음 |
+| 3~5점 | 경고 | 사전으로 바로 차단되지 않은 메시지는 LLM이 한 번 더 확인 |
+| 6~9점 | 채팅금지 | 60초 동안 채팅을 막고, 풀리면 경고로 돌아감 |
+| 10점 이상 | 신고 | 대시보드에 신고 대상으로 표시, 60초 채팅금지도 함께 적용 |
+
+- 벌점은 시간이 지나도 줄지 않고 전체 초기화로만 지웁니다.
+- 신고는 대시보드의 표시이며 외부로 접수하지는 않습니다.
+
+---
+
+## 5. 실험
+
+> 같은 평가 데이터로 다섯 방법을 비교합니다. 아직 측정 전이라 표는 비어 있습니다.
+
+| 방법 | 악성 F1 | 정상 오탐률 | LLM 판정 비율 | 평균 처리 시간 | 비용 |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| 사전 단독 | - | - | - | - | - |
+| 정규화 + 사전 | - | - | - | - | - |
+| TF-IDF 또는 FastText (선택) | - | - | - | - | - |
+| LLM 단독 | - | - | - | - | - |
+| 단계형 (CleanChat) | - | - | - | - | - |
+
+> **LLM 판정 비율**: LLM 판정까지 간 메시지의 비율입니다. 캐시를 쓰거나 판정에 실패한 경우도 들어가 실제 API 호출 비율과는 다릅니다.
+
+---
+
+## 6. 사용 방법
+
+### 설치
+
+Python 3.11을 설치한 뒤 저장소 루트에서 실행합니다.
 
 ```bash
-git clone https://github.com/<조직명>/<레포명>.git
-cd <레포명>
+# 저장소 받기
+git clone https://github.com/NLP-4-Team/nlp-final-project.git
+cd nlp-final-project
 
+# 가상환경 만들기
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+source .venv/bin/activate          # Windows PowerShell: .\.venv\Scripts\Activate.ps1
+
+# 라이브러리 설치
 pip install -r requirements.txt
 
-cp .env.example .env             # Windows: copy .env.example .env  → API 키 입력
-
-uvicorn app.main:app --reload    # http://localhost:8000  (대시보드: /admin)
-pytest                           # 테스트
+# 환경 변수 파일 만들기 (OPENAI_API_KEY 입력)
+cp .env.example .env               # Windows: copy .env.example .env
 ```
 
-## 협업
+> API 키가 없어도 서버와 테스트는 동작합니다. 이때 LLM 판정으로 넘어간 메시지는 정상으로 처리되고, 판정 상세에 "판정 실패: API 키 없음"이 보입니다.
 
-- 브랜치·커밋·PR 규칙: [CONTRIBUTING.md](CONTRIBUTING.md)
-- 기획·일정·역할: 팀 노션 페이지
+### 실행
 
-## 일정
+```bash
+# 채팅 시뮬레이터 http://localhost:8000, 관리자 대시보드 http://localhost:8000/admin
+uvicorn app.main:app --reload
 
-| 날짜 | 마일스톤 |
+# 별도 터미널에서 테스트 실행 (API 키 불필요)
+pytest
+
+# LLM 단독 채점 (API 키 필요, 호출 비용 발생)
+python -m scripts.try_judge --data data/dev.csv --version v1 --model gpt-4o-mini --fewshot off
+```
+
+### API
+
+| 경로 | 설명 |
 | --- | --- |
-| 11/25(수) | 라벨 기준표 확정 |
-| 12/2(수) | 전체 기능 1차 통합 |
-| 12/5(토) | 필수 기능 데모 완성 |
-| 12/9(수) | 최종 비교 실험 |
-| 12/14(월) | 발표 및 제출 |
+| `GET /` | 채팅 시뮬레이터 |
+| `GET /admin` | 관리자 대시보드 |
+| `POST /api/chat` | 메시지 판정과 제재 |
+| `GET /api/users` | 채팅한 유저의 팀과 제재 상태 |
+| `GET /api/chat-stats` | 채팅 통계 |
+| `POST /api/reset` | LLM 캐시를 뺀 전체 초기화 |
+| `GET /health` | 서버 상태 확인 |
+
+---
+
+## 7. 한계
+
+- 사전에 있는 단어는 자기 자신에게 한 욕이나 농담도 차단합니다.
+- 경고 상태인 유저의 메시지는 바로 차단되지 않으면 모두 LLM 판정으로 갑니다. 경고받은 유저가 많을수록 LLM 호출과 응답 대기가 늘어납니다.
+- LLM 판정에 실패하면 정상으로 처리하므로, 해당 메시지의 악성 발언을 놓칠 수 있습니다.
+- 지금은 사람의 확인 없이 메시지를 가리고 채팅을 막습니다. 실제 서비스에는 모더레이터가 판정을 확인하는 절차가 필요합니다.
+- 서버를 다시 시작하면 벌점과 통계가 모두 초기화됩니다. 서버 메모리에만 보관하기 때문입니다.
+
+---
+
+## 8. 팀
+
+| 사진 | 이름 | 맡은 일 |
+| :-: | --- | --- |
+| <img src="https://github.com/2021301057.png" width="60" alt="윤현식 GitHub 프로필"> | [윤현식](https://github.com/2021301057) | 정규화, 1차 필터 |
+| <img src="https://github.com/jung32111.png" width="60" alt="신정우 GitHub 프로필"> | [신정우](https://github.com/jung32111) | LLM 판정, 전체 연결, 실험 |
+| <img src="https://github.com/jominho37.png" width="60" alt="조민호 GitHub 프로필"> | [조민호](https://github.com/jominho37) | 제재, API 서버, 시연 화면 |
+| <img src="https://github.com/yuupl0125.png" width="60" alt="조재호 GitHub 프로필"> | [조재호](https://github.com/yuupl0125) | PM, 라벨 기준과 데이터, 발표 |
