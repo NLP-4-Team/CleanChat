@@ -1,37 +1,67 @@
-"""제재 · 벌점 장부 (담당: C)
+"""제재와 벌점 (담당: C)
 
-악성 판정 시 심각도만큼 벌점을 누적하고 상태를 갱신합니다.
-기본안: 0~2 정상 / 3 이상 경고 / 6 이상 채팅 금지(시연 60초) / 10 이상 신고
-벌점은 감소하지 않고 reset()으로만 초기화합니다.
-
-TODO(C): 임시 구현을 실제 로직으로 교체하세요.
+채팅금지는 60초가 지나면 저절로 풀립니다.
+그래서 상태는 꺼낼 때마다 지금 시각을 보고 다시 정합니다.
 """
-from app.schemas import Judgement, SanctionState
+import logging
+import threading
+import time
+
+from app.schemas import Judgement, SanctionState, Status
+
+WARNING_SCORE = 3
+BAN_SCORE = 6
+REPORT_SCORE = 10
+BAN_TIME_SEC = 60
+
+log = logging.getLogger(__name__)
 
 _ledger: dict[str, SanctionState] = {}
+_ledger_lock = threading.Lock()
+
+
+def _calculate_status(state: SanctionState, now: float) -> Status:
+    if state.score >= REPORT_SCORE:
+        return "신고"
+    if (state.banned_until or 0) > now:
+        return "채팅금지"
+    if state.score >= WARNING_SCORE:
+        return "경고"
+    return "정상"
 
 
 def get_state(user_id: str) -> SanctionState:
-    return _ledger.get(user_id, SanctionState(user_id=user_id, score=0, status="정상"))
+    with _ledger_lock:
+        now = time.time()
+        state = _ledger.get(user_id) or SanctionState(user_id=user_id, score=0, status="정상")
+        return state.model_copy(update={"status": _calculate_status(state, now)})
 
 
 def apply_sanction(user_id: str, judgement: Judgement) -> SanctionState:
-    # 임시 구현: 벌점만 더하고 상태는 그대로
-    state = get_state(user_id)
-    if judgement.verdict == "악성":
-        state = state.model_copy(update={"score": state.score + judgement.severity})
-    _ledger[user_id] = state
-    return state
+    with _ledger_lock:
+        now = time.time()
+        state = _ledger.get(user_id) or SanctionState(user_id=user_id, score=0, status="정상")
+        before = _calculate_status(state, now)
+        if judgement.verdict == "악성":
+            score = state.score + judgement.severity
+            banned_until = state.banned_until
+            if score >= BAN_SCORE:
+                banned_until = max(banned_until or 0, now + BAN_TIME_SEC)
+            state = state.model_copy(update={"score": score, "banned_until": banned_until})
+            _ledger[user_id] = state
+        after = _calculate_status(state, now)
+    if after != before:
+        log.info("제재 상태 변경 user=%r %s→%s score=%d banned_until=%s", user_id, before, after, state.score, state.banned_until)
+    return state.model_copy(update={"status": after})
 
 
 def is_banned(user_id: str) -> bool:
-    # 임시 구현: 아무도 금지되지 않음
-    return False
-
-
-def all_states() -> list[SanctionState]:
-    return list(_ledger.values())
+    with _ledger_lock:
+        now = time.time()
+        state = _ledger.get(user_id)
+        return state is not None and (state.banned_until or 0) > now
 
 
 def reset() -> None:
-    _ledger.clear()
+    with _ledger_lock:
+        _ledger.clear()

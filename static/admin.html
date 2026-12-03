@@ -14,7 +14,13 @@
 <script>
 async function load() {
   const users = await (await fetch("/api/users")).json();
-  rows.innerHTML = users.map(u => `<tr><td>${u.user_id}</td><td>${u.score}</td><td>${u.status}</td></tr>`).join("");
+  rows.replaceChildren(...users.map(u => {
+    const row = document.createElement("tr");
+    for (const value of [u.user_id, u.score, u.status]) {
+      row.append(Object.assign(document.createElement("td"), { textContent: value }));
+    }
+    return row;
+  }));
 }
 document.getElementById("reset").onclick = async () => { await fetch("/api/reset", {method: "POST"}); load(); };
 load(); setInterval(load, 2000);
