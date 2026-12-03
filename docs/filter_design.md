@@ -7,7 +7,8 @@
 - app/pipeline.py: 현재 발언자의 제재 상태를 한 번 읽고 필터와 judge에 함께 전달.
 - 기존 filter_msg(norm, recent) 호출은 그대로 가능하며 warned는 기본 False인 키워드 전용 인자.
 - schemas.py, judge.py, sanction.py, D의 데이터 파일은 변경하지 않음.
-- mode 옵션(12월 4일), TF-IDF(선택), 평가용 데이터 작성은 이번 범위가 아님.
+- mode 옵션(12월 4일)은 docs/filter_modes.md 참조. 이 문서의 판정 규칙은 full 모드 기준이다.
+- TF-IDF(선택), 평가용 데이터 작성은 이 필터의 범위가 아님.
 
 ## 판정 우선순위
 
