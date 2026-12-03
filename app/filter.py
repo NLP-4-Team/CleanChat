@@ -21,24 +21,25 @@ class WordLists:
 
 
 @lru_cache(maxsize=8)
-def _load_cached(directory: str, stamps: tuple) -> WordLists:
+def _load_cached(directory: str, stamps: tuple, filenames: tuple[str, ...] = _FILES) -> WordLists:
     # stamps는 수정된 데이터 파일을 다음 호출부터 다시 읽게 하는 캐시 키이다.
     lists = []
-    for name in _FILES:
+    for name in filenames:
         text = (Path(directory) / name).read_text(encoding="utf-8-sig")
         words = {line.strip() for line in text.splitlines()
                  if line.strip() and not line.lstrip().startswith("#")}
         lists.append(tuple(sorted(words, key=lambda w: (-len(w), w))))
     if not lists[0]:
         raise ValueError("욕설 사전이 비어 있습니다: data/badwords.txt")
-    return WordLists(*lists)
+    return WordLists(*(lists + [()] * (4 - len(lists))))
 
 
-def _wordlists() -> WordLists:
+def _wordlists(mode: str = "full") -> WordLists:
     # 필수 목록 누락을 조용히 무시해서 전체 PASS로 처리하지 않는다.
+    filenames = _FILES if mode == "full" else _FILES[:1]
     stamps = tuple((p.stat().st_mtime_ns, p.stat().st_size)
-                   for p in (_DATA_DIR / name for name in _FILES))
-    return _load_cached(str(_DATA_DIR), stamps)
+                   for p in (_DATA_DIR / name for name in filenames))
+    return _load_cached(str(_DATA_DIR), stamps, filenames)
 
 
 @lru_cache(maxsize=1024)
@@ -155,15 +156,25 @@ def _signals(texts: tuple[str, ...], words: tuple[str, ...]) -> list[str]:
             if any(_pattern(word).search(text) for text in texts)]
 
 
-def filter_msg(norm: NormResult, recent: list[Msg], *, warned: bool = False) -> FilterResult:
+def filter_msg(norm: NormResult, recent: list[Msg], mode: str = "full", *,
+               warned: bool = False) -> FilterResult:
     """BLOCK(허용 예외 없는 정확 일치) > HOLD(보류 사유) > PASS.
 
-    warned는 pipeline이 현재 발언자의 제재 상태로 계산한다.
+    mode: dict_only는 원문+사전, norm_dict는 정규화 문자열+사전,
+    full은 기존 전체 필터. 사전 모드에는 허용 목록/유사도/보류 처리가 없다.
+    norm_dict/full에서는 호출자가 normalize() 결과를 전달해야 한다.
+    warned는 pipeline이 현재 발언자의 제재 상태로 계산한다 (full에서만 사용).
     recent는 기존 인터페이스 유지용이며, 맥락의 최종 판정은 B의 LLM이 담당한다.
     score는 규칙 점수(확률 아님). 유사 표현만으로는 자동 차단하지 않는다.
     """
-    lists = _wordlists()
-    text = norm.normalized_message
+    if mode not in ("dict_only", "norm_dict", "full"):
+        raise ValueError(f"지원하지 않는 필터 모드: {mode!r}")
+    lists = _wordlists(mode)
+    text = norm.original_message if mode == "dict_only" else norm.normalized_message
+    if mode != "full":
+        exact = _exact_matches(text, lists.badwords, [])
+        return FilterResult(decision="BLOCK" if exact else "PASS",
+                            score=1.0 if exact else 0.0, matched=exact)
     allowed = _allowed_spans(text, lists.whitelist)
     exact = _exact_matches(text, lists.badwords, allowed)
     if exact:
