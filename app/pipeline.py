@@ -54,7 +54,8 @@ def process(msg: Msg) -> ProcessResult:
 
     # ② 정규화 → ③ 1차 필터
     norm = normalize(msg.text)
-    filt = filter_msg(norm, recent)
+    warned = sanction.get_state(msg.user_id).status != "정상"
+    filt = filter_msg(norm, recent, warned=warned)
 
     if filt.decision == "PASS":
         return result(display_text=msg.text, tag="통과", stage="filter", llm_called=False)
@@ -77,7 +78,7 @@ def process(msg: Msg) -> ProcessResult:
         )
 
     # ④ HOLD → LLM 맥락 판정
-    judgement = judge(msg, recent, filt=filt, warned=sanction.get_state(msg.user_id).status != "정상")
+    judgement = judge(msg, recent, filt=filt, warned=warned)
     if judgement.verdict == "악성":
         state = sanction.apply_sanction(msg.user_id, judgement)
         display = _mask(msg.text)
