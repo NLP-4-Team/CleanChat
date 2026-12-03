@@ -8,9 +8,9 @@
 
 **게임 채팅 악성 발언을 맥락과 함께 판정하고 제재합니다**
 
-[**프로젝트 소개**](https://github.com/NLP-4-Team) | [**사용 방법**](#6-사용-방법) | [**위키**](https://github.com/NLP-4-Team/nlp-final-project/wiki)
+[**프로젝트 소개**](https://github.com/NLP-4-Team) | [**사용 방법**](#6-사용-방법) | [**위키**](https://github.com/NLP-4-Team/CleanChat/wiki)
 
-[![CI](https://github.com/NLP-4-Team/nlp-final-project/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/NLP-4-Team/nlp-final-project/actions/workflows/ci.yml)
+[![CI](https://github.com/NLP-4-Team/CleanChat/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/NLP-4-Team/CleanChat/actions/workflows/ci.yml)
 ![Python 3.11](https://img.shields.io/badge/python-3.11-3776AB)
 
 </div>
@@ -164,8 +164,8 @@ Python 3.11을 설치한 뒤 저장소 루트에서 실행합니다.
 
 ```bash
 # 저장소 받기
-git clone https://github.com/NLP-4-Team/nlp-final-project.git
-cd nlp-final-project
+git clone https://github.com/NLP-4-Team/CleanChat.git
+cd CleanChat
 
 # 가상환경 만들기
 python -m venv .venv
@@ -220,7 +220,7 @@ python -m scripts.try_judge --data data/dev.csv --version v1 --model gpt-4o-mini
 ## 8. 저장소 구조
 
 ```text
-nlp-final-project
+CleanChat
 ├── app/
 │   ├── normalize.py    정규화
 │   ├── filter.py       1차 필터
