@@ -14,6 +14,7 @@ venv/
 # LLM 캐시·실험 산출물
 .cache/
 eval/results/
+models/
 
 # 에디터·OS
 .vscode/
