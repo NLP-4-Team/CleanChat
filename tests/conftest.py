@@ -16,5 +16,5 @@ def _no_openai_key(monkeypatch):
 def _fixed_judge_env(monkeypatch):
     monkeypatch.setenv("LLM_TIMEOUT_SEC", "3")
     monkeypatch.setenv("OPENAI_MODEL", "gpt-4o-mini")
-    monkeypatch.setenv("PROMPT_VERSION", "v1")
-    monkeypatch.setenv("FEWSHOT", "off")
+    monkeypatch.setenv("PROMPT_VERSION", "v5a")
+    monkeypatch.setenv("FEWSHOT", "on")

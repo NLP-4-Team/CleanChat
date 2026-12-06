@@ -223,18 +223,21 @@ def write_summary(path: Path, args, m: dict, stats: dict, recs: list[dict], fews
 # ───────────────────────────── 실행 ─────────────────────────────
 def main(argv: list[str] | None = None) -> int:
     load_dotenv(ROOT / ".env")
+    from app.judge import DEFAULT_FEWSHOT, DEFAULT_VERSION
+
     p = argparse.ArgumentParser(description="dev 데이터로 LLM 판정 채점")
     p.add_argument("--data", default="data/dev.csv")
-    p.add_argument("--version", default=os.getenv("PROMPT_VERSION") or "v1")
+    p.add_argument("--version", default=os.getenv("PROMPT_VERSION") or DEFAULT_VERSION)
     p.add_argument("--model", default=os.getenv("OPENAI_MODEL") or "gpt-4o-mini")
-    p.add_argument("--fewshot", choices=["on", "off"], default=None, help="기본값: 환경변수 FEWSHOT (없으면 off)")
+    p.add_argument("--fewshot", choices=["on", "off"], default=None, help=f"기본값: 환경변수 FEWSHOT (없으면 {'on' if DEFAULT_FEWSHOT else 'off'})")
     p.add_argument("--limit", type=int, default=0, help="앞에서 N건만 (0 = 전체)")
     p.add_argument("--out-dir", default=str(RESULTS_DIR))
     p.add_argument("--allow-test", action="store_true", help="data/test.csv 사용 허용 (12/9 최종 실험 전용)")
     p.add_argument("--check-leaks", action="store_true",
                    help="few-shot과 평가 데이터의 문장 겹침만 검사하고 끝냄 (API 호출 없음, 겹침이 있으면 종료 코드 1)")
     args = p.parse_args(argv)
-    fewshot_env = (os.getenv("FEWSHOT") or "off").strip().lower() in ("on", "1", "true", "yes")
+    raw_fewshot = (os.getenv("FEWSHOT") or "").strip().lower()
+    fewshot_env = raw_fewshot in ("on", "1", "true", "yes") if raw_fewshot else DEFAULT_FEWSHOT
     args.fewshot = fewshot_env if args.fewshot is None else args.fewshot == "on"
 
     data_path = Path(args.data)
@@ -261,7 +264,10 @@ def main(argv: list[str] | None = None) -> int:
     if not (os.getenv("OPENAI_API_KEY") or "").strip():
         print("[경고] OPENAI_API_KEY가 없어 모든 판정이 '판정 실패: API 키 없음'이 됩니다. .env에 키를 넣으세요.")
 
+    # 유출 검사는 파일의 예시 전부, 채점은 버전에 정해진 예시만 (app.judge와 같은 규칙)
     fewshots = J.load_fewshot() if (args.fewshot or args.check_leaks) else []
+    if not args.check_leaks:
+        fewshots = J.fewshots_for_version(args.version, fewshots)
     leaks = find_fewshot_leaks(fewshots, rows)
     if leaks:
         print("[경고] few-shot 예시(판정 대상·맥락 줄)와 같은 문장이 평가 데이터에 있습니다 (정보 유출):")

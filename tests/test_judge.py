@@ -357,3 +357,19 @@ def test_stats_tokens_and_cost(client):
     assert s["est_cost_usd"] == pytest.approx((100 * 0.15 + 20 * 0.60) / 1_000_000, abs=1e-9)
     for k in ("judge_calls", "cache_hits", "retries", "failures", "avg_latency_ms", "api_calls"):
         assert k in s
+
+
+def test_fewshot_subset_by_version(client, monkeypatch, tmp_path):
+    # v5a·v5b는 측정에 쓴 fs01~fs08만 넣고, 버전 지정이 없는 버전은 파일의 예시를 모두 씀 (자리표시 값)
+    def item(i):
+        return {"id": f"fs{i:02d}", "context": [], "target": f"[아군] 미드: 예시 {i}", "verdict": "정상",
+                "category": "없음", "severity": 0, "reason": "예시 근거"}
+    path = tmp_path / "fewshot.json"
+    path.write_text(json.dumps([item(i) for i in range(1, 13)], ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(J, "FEWSHOT_PATH", path)
+    monkeypatch.setenv("FEWSHOT", "on")
+    client(answer(), answer(), answer())
+    for version, n in (("v5a", 8), ("v5b", 8), ("v6", 12)):
+        monkeypatch.setenv("PROMPT_VERSION", version)
+        J.clear_cache()
+        assert J.judge_detailed(TARGET, CONTEXT).fewshot_count == n, version

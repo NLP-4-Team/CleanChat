@@ -74,7 +74,7 @@
 | 욕설 사전 | 113 | 정확히 맞으면 차단, 비슷하면 LLM 판정으로 |
 | 허용 표현 | 59 | `개잘함`처럼 욕처럼 보이는 정상 은어를 차단에서 제외 |
 | 비꼼 신호 | 강한 51, 약한 19 | 강한 신호가 있으면 LLM 판정으로, 약한 신호만으로는 넘기지 않음 |
-| few-shot 예시 | 8 | LLM 프롬프트 예시 (기본 설정에서는 쓰지 않음) |
+| few-shot 예시 | 12 | LLM 프롬프트 예시 (기본 설정에서 사용. 최종 버전 v5a는 측정에 쓴 fs01~fs08 8개만 넣음) |
 | 개발용 데이터 | 50 (계획 80) | 사전과 프롬프트 조정 |
 | 평가용 데이터 | 0 (계획 200) | 최종 비교 실험에만 사용 |
 
@@ -190,7 +190,7 @@ uvicorn app.main:app --reload
 pytest
 
 # LLM 단독 채점 (API 키 필요, 호출 비용 발생)
-python -m scripts.try_judge --data data/dev.csv --version v1 --model gpt-4o-mini --fewshot off
+python -m scripts.try_judge --data data/dev.csv --version v5a --model gpt-4o-mini --fewshot on
 ```
 
 ### API

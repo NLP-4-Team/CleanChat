@@ -19,8 +19,8 @@ messages = [
 
 | 설정 | 환경변수 | 기본값 |
 | --- | --- | --- |
-| 프롬프트 버전 | `PROMPT_VERSION` | `v1` |
-| few-shot 사용 | `FEWSHOT` (`on`/`off`) | `off` |
+| 프롬프트 버전 | `PROMPT_VERSION` | `v5a` (최종 확정, `docs/prompt_log.md`) |
+| few-shot 사용 | `FEWSHOT` (`on`/`off`) | `on` |
 | 모델 | `OPENAI_MODEL` | `gpt-4o-mini` |
 | 타임아웃 | `LLM_TIMEOUT_SEC` | `3` |
 
