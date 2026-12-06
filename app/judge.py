@@ -7,7 +7,7 @@ HOLD 메시지만 앞 대화와 함께 LLM에 보내 판정합니다.
 - temperature=0, 타임아웃 LLM_TIMEOUT_SEC, 형식 오류 1회 재시도
 - 실패 시 예외 없이 정상 + "판정 실패: <원인>" 반환 (README 방식), 같은 입력은 메모리 캐시
 
-환경변수: OPENAI_API_KEY, OPENAI_MODEL(gpt-4o-mini), LLM_TIMEOUT_SEC(3),
+환경변수: OPENAI_API_KEY, OPENAI_MODEL(gpt-4o), LLM_TIMEOUT_SEC(3),
           PROMPT_VERSION(v5a), FEWSHOT(on|off, 기본 on)
 설계 근거: docs/prompt_design.md · 버전별 개선 기록: docs/prompt_log.md
 """
@@ -38,6 +38,7 @@ CATEGORIES = ("욕설", "패드립", "성별·지역 비하", "조롱", "없음"
 FAIL_PREFIX = "판정 실패: "
 
 # 최종 확정 버전 (docs/prompt_log.md: 채택 기준 = 정상 오탐률 10% 이하 중 악성 F1 최고)
+DEFAULT_MODEL = "gpt-4o"
 DEFAULT_VERSION = "v5a"
 DEFAULT_FEWSHOT = True
 
@@ -107,7 +108,7 @@ def load_config(model: str | None = None, version: str | None = None, fewshot: b
         timeout = 3.0
     return Config(
         api_key=(os.getenv("OPENAI_API_KEY") or "").strip(),
-        model=model or (os.getenv("OPENAI_MODEL") or "gpt-4o-mini").strip(),
+        model=model or (os.getenv("OPENAI_MODEL") or DEFAULT_MODEL).strip(),
         timeout=timeout,
         version=version or (os.getenv("PROMPT_VERSION") or DEFAULT_VERSION).strip(),
         fewshot=_env_bool("FEWSHOT", DEFAULT_FEWSHOT) if fewshot is None else fewshot,

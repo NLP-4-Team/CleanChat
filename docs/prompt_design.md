@@ -21,7 +21,7 @@ messages = [
 | --- | --- | --- |
 | 프롬프트 버전 | `PROMPT_VERSION` | `v5a` (최종 확정, `docs/prompt_log.md`) |
 | few-shot 사용 | `FEWSHOT` (`on`/`off`) | `on` |
-| 모델 | `OPENAI_MODEL` | `gpt-4o-mini` |
+| 모델 | `OPENAI_MODEL` | `gpt-4o` (dev 기준 확정, `docs/prompt_log.md` 모델 선정 근거) |
 | 타임아웃 | `LLM_TIMEOUT_SEC` | `3` |
 
 - 프롬프트는 코드에 넣지 않고 버전별 파일로 둡니다. 버전을 바꿀 때 코드 변경 없이 비교 실험을 할 수 있습니다.

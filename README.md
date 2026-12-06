@@ -118,7 +118,7 @@
 {"reason": "직전 대화에서 같은 유저를 반복해서 비꼼", "verdict": "악성", "category": "조롱", "severity": 2}
 ```
 
-- **모델**: 기본값 `gpt-4o-mini`, temperature 0
+- **모델**: 기본값 `gpt-4o`, temperature 0 (dev에서 gpt-4o-mini와 비교해 확정)
 - **형식이 틀릴 때**: 고칠 수 있으면 보정하고, 그래도 틀리면 한 번 다시 묻습니다.
 - **판정에 실패하면**: API 호출이 3초 안에 끝나지 않거나(기본값), API 오류가 나거나, 다시 물어도 형식이 틀리면 정상으로 처리합니다. 장애 때문에 잘못 제재하지 않기 위해서입니다.
 
@@ -190,7 +190,7 @@ uvicorn app.main:app --reload
 pytest
 
 # LLM 단독 채점 (API 키 필요, 호출 비용 발생)
-python -m scripts.try_judge --data data/dev.csv --version v5a --model gpt-4o-mini --fewshot on
+python -m scripts.try_judge --data data/dev.csv --version v5a --model gpt-4o --fewshot on
 ```
 
 ### API

@@ -3,7 +3,7 @@
 dev 데이터를 judge로 판정하고 정답 라벨과 비교합니다. 프롬프트 개선은 dev.csv로만 합니다.
 
 실행:
-  python -m scripts.try_judge --data data/dev.csv --version v1 [--model gpt-4o-mini] [--fewshot on|off]
+  python -m scripts.try_judge --data data/dev.csv --version v5a [--model gpt-4o] [--fewshot on|off]
   python -m scripts.try_judge --data data/dev.csv --check-leaks   # few-shot 유출 검사만 (API 호출 없음)
 
 결과: eval/results/judge_<version>_<model>[_fs].csv (사례별), 같은 이름의 .md (요약)
@@ -223,12 +223,12 @@ def write_summary(path: Path, args, m: dict, stats: dict, recs: list[dict], fews
 # ───────────────────────────── 실행 ─────────────────────────────
 def main(argv: list[str] | None = None) -> int:
     load_dotenv(ROOT / ".env")
-    from app.judge import DEFAULT_FEWSHOT, DEFAULT_VERSION
+    from app.judge import DEFAULT_FEWSHOT, DEFAULT_MODEL, DEFAULT_VERSION
 
     p = argparse.ArgumentParser(description="dev 데이터로 LLM 판정 채점")
     p.add_argument("--data", default="data/dev.csv")
     p.add_argument("--version", default=os.getenv("PROMPT_VERSION") or DEFAULT_VERSION)
-    p.add_argument("--model", default=os.getenv("OPENAI_MODEL") or "gpt-4o-mini")
+    p.add_argument("--model", default=os.getenv("OPENAI_MODEL") or DEFAULT_MODEL)
     p.add_argument("--fewshot", choices=["on", "off"], default=None, help=f"기본값: 환경변수 FEWSHOT (없으면 {'on' if DEFAULT_FEWSHOT else 'off'})")
     p.add_argument("--limit", type=int, default=0, help="앞에서 N건만 (0 = 전체)")
     p.add_argument("--out-dir", default=str(RESULTS_DIR))
