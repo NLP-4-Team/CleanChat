@@ -281,7 +281,7 @@ def _validate_fewshot(item, idx: int) -> dict | None:
         {"reason": reason.strip(), "verdict": verdict, "category": cat, "severity": sev}, ensure_ascii=False
     )
     return {"id": item.get("id", f"#{idx}"), "user": user, "assistant": answer,
-            "target": tgt, "situation": item.get("situation")}
+            "target": tgt, "context": list(ctx), "situation": item.get("situation")}
 
 
 def load_fewshot(path: Path | None = None) -> list[dict]:

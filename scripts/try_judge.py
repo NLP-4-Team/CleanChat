@@ -4,6 +4,7 @@ dev 데이터를 judge로 판정하고 정답 라벨과 비교합니다. 프롬�
 
 실행:
   python -m scripts.try_judge --data data/dev.csv --version v1 [--model gpt-4o-mini] [--fewshot on|off]
+  python -m scripts.try_judge --data data/dev.csv --check-leaks   # few-shot 유출 검사만 (API 호출 없음)
 
 결과: eval/results/judge_<version>_<model>[_fs].csv (사례별), 같은 이름의 .md (요약)
 - "판정 실패" 결과는 정답/오답에 넣지 않고 실패 건수로 따로 셉니다.
@@ -63,6 +64,34 @@ def line_to_msg(line: str, ts: float):
 def load_rows(path: Path) -> list[dict]:
     with path.open(encoding="utf-8-sig", newline="") as f:
         return [r for r in csv.DictReader(f) if (r.get("text") or "").strip()]
+
+
+def line_content(line: str) -> str:
+    """'[아군] 화자: 내용'에서 내용만 꺼냅니다. 형식이 다르면 첫 ':' 뒤(없으면 전체)를 씁니다."""
+    m = LINE_RE.match(line or "")
+    return (m.group(3) if m else (line or "").split(":", 1)[-1]).strip()
+
+
+def find_fewshot_leaks(fewshots: list[dict], rows: list[dict]) -> list[str]:
+    """few-shot의 판정 대상·맥락 줄 내용이 평가 데이터의 판정 대상(text)·맥락(context) 줄과 같으면 경고 문구를 돌려줍니다."""
+    seen: dict[str, list[str]] = {}
+    for i, row in enumerate(rows, 1):
+        rid = row.get("id") or str(i)
+        text = (row.get("text") or "").strip()
+        if text:
+            seen.setdefault(text, []).append(f"{rid} 판정 대상")
+        for ln in parse_context(row.get("context", "")):
+            c = line_content(ln)
+            if c:
+                seen.setdefault(c, []).append(f"{rid} 맥락")
+    leaks = []
+    for ex in fewshots:
+        parts = [("판정 대상", ex.get("target", ""))] + [("맥락", c) for c in ex.get("context", [])]
+        for where, line in parts:
+            c = line_content(line)
+            if c and c in seen:
+                leaks.append(f'{ex.get("id", "?")} {where} "{c}" = {", ".join(dict.fromkeys(seen[c]))}')
+    return leaks
 
 
 def gold_severity(row: dict) -> int | None:
@@ -202,6 +231,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--limit", type=int, default=0, help="앞에서 N건만 (0 = 전체)")
     p.add_argument("--out-dir", default=str(RESULTS_DIR))
     p.add_argument("--allow-test", action="store_true", help="data/test.csv 사용 허용 (12/9 최종 실험 전용)")
+    p.add_argument("--check-leaks", action="store_true",
+                   help="few-shot과 평가 데이터의 문장 겹침만 검사하고 끝냄 (API 호출 없음, 겹침이 있으면 종료 코드 1)")
     args = p.parse_args(argv)
     fewshot_env = (os.getenv("FEWSHOT") or "off").strip().lower() in ("on", "1", "true", "yes")
     args.fewshot = fewshot_env if args.fewshot is None else args.fewshot == "on"
@@ -230,10 +261,15 @@ def main(argv: list[str] | None = None) -> int:
     if not (os.getenv("OPENAI_API_KEY") or "").strip():
         print("[경고] OPENAI_API_KEY가 없어 모든 판정이 '판정 실패: API 키 없음'이 됩니다. .env에 키를 넣으세요.")
 
-    fewshots = J.load_fewshot() if args.fewshot else []
-    leak = {ex["target"].split(":", 1)[-1].strip() for ex in fewshots} & {r["text"].strip() for r in rows}
-    if leak:
-        print(f"[경고] few-shot 예시와 같은 문장이 평가 데이터에 있습니다 (정보 유출): {sorted(leak)}")
+    fewshots = J.load_fewshot() if (args.fewshot or args.check_leaks) else []
+    leaks = find_fewshot_leaks(fewshots, rows)
+    if leaks:
+        print("[경고] few-shot 예시(판정 대상·맥락 줄)와 같은 문장이 평가 데이터에 있습니다 (정보 유출):")
+        for leak in leaks:
+            print(f"  - {leak}")
+    if args.check_leaks:
+        print(f"유출 검사만 실행: few-shot {len(fewshots)}개 × 평가 데이터 {len(rows)}건, 겹침 {len(leaks)}건 (API 호출 없음)")
+        return 1 if leaks else 0
 
     J.clear_cache()
     J.reset_stats()
