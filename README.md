@@ -74,7 +74,7 @@
 | 욕설 사전 | 113 | 정확히 맞으면 차단, 비슷하면 LLM 판정으로 |
 | 허용 표현 | 59 | `개잘함`처럼 욕처럼 보이는 정상 은어를 차단에서 제외 |
 | 비꼼 신호 | 강한 51, 약한 19 | 강한 신호가 있으면 LLM 판정으로, 약한 신호만으로는 넘기지 않음 |
-| few-shot 예시 | 8 | LLM 프롬프트 예시 (기본 설정에서는 쓰지 않음) |
+| few-shot 예시 | 12 | LLM 프롬프트 예시 (기본 설정에서 사용. 최종 버전 v5a는 측정에 쓴 fs01~fs08 8개만 넣음) |
 | 개발용 데이터 | 50 (계획 80) | 사전과 프롬프트 조정 |
 | 평가용 데이터 | 0 (계획 200) | 최종 비교 실험에만 사용 |
 
@@ -118,7 +118,7 @@
 {"reason": "직전 대화에서 같은 유저를 반복해서 비꼼", "verdict": "악성", "category": "조롱", "severity": 2}
 ```
 
-- **모델**: 기본값 `gpt-4o-mini`, temperature 0
+- **모델**: 기본값 `gpt-4o`, temperature 0 (dev에서 gpt-4o-mini와 비교해 확정)
 - **형식이 틀릴 때**: 고칠 수 있으면 보정하고, 그래도 틀리면 한 번 다시 묻습니다.
 - **판정에 실패하면**: API 호출이 3초 안에 끝나지 않거나(기본값), API 오류가 나거나, 다시 물어도 형식이 틀리면 정상으로 처리합니다. 장애 때문에 잘못 제재하지 않기 위해서입니다.
 
@@ -190,7 +190,7 @@ uvicorn app.main:app --reload
 pytest
 
 # LLM 단독 채점 (API 키 필요, 호출 비용 발생)
-python -m scripts.try_judge --data data/dev.csv --version v1 --model gpt-4o-mini --fewshot off
+python -m scripts.try_judge --data data/dev.csv --version v5a --model gpt-4o --fewshot on
 ```
 
 ### API

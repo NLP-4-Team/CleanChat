@@ -7,8 +7,8 @@ HOLD 메시지만 앞 대화와 함께 LLM에 보내 판정합니다.
 - temperature=0, 타임아웃 LLM_TIMEOUT_SEC, 형식 오류 1회 재시도
 - 실패 시 예외 없이 정상 + "판정 실패: <원인>" 반환 (README 방식), 같은 입력은 메모리 캐시
 
-환경변수: OPENAI_API_KEY, OPENAI_MODEL(gpt-4o-mini), LLM_TIMEOUT_SEC(3),
-          PROMPT_VERSION(v1), FEWSHOT(off|on)
+환경변수: OPENAI_API_KEY, OPENAI_MODEL(gpt-4o), LLM_TIMEOUT_SEC(3),
+          PROMPT_VERSION(v5a), FEWSHOT(on|off, 기본 on)
 설계 근거: docs/prompt_design.md · 버전별 개선 기록: docs/prompt_log.md
 """
 from __future__ import annotations
@@ -36,6 +36,11 @@ SARCASM_PATH = ROOT / "data" / "sarcasm_signals.txt"
 VERDICTS = ("악성", "정상")
 CATEGORIES = ("욕설", "패드립", "성별·지역 비하", "조롱", "없음")
 FAIL_PREFIX = "판정 실패: "
+
+# 최종 확정 버전 (docs/prompt_log.md: 채택 기준 = 정상 오탐률 10% 이하 중 악성 F1 최고)
+DEFAULT_MODEL = "gpt-4o"
+DEFAULT_VERSION = "v5a"
+DEFAULT_FEWSHOT = True
 
 # 1M 토큰당 USD (입력, 캐시된 입력, 출력). OpenAI 공개 단가 기준 — 실험 전 가격 페이지와 대조할 것.
 PRICES_PER_1M: dict[str, tuple[float, float, float]] = {
@@ -103,10 +108,10 @@ def load_config(model: str | None = None, version: str | None = None, fewshot: b
         timeout = 3.0
     return Config(
         api_key=(os.getenv("OPENAI_API_KEY") or "").strip(),
-        model=model or (os.getenv("OPENAI_MODEL") or "gpt-4o-mini").strip(),
+        model=model or (os.getenv("OPENAI_MODEL") or DEFAULT_MODEL).strip(),
         timeout=timeout,
-        version=version or (os.getenv("PROMPT_VERSION") or "v1").strip(),
-        fewshot=_env_bool("FEWSHOT", False) if fewshot is None else fewshot,
+        version=version or (os.getenv("PROMPT_VERSION") or DEFAULT_VERSION).strip(),
+        fewshot=_env_bool("FEWSHOT", DEFAULT_FEWSHOT) if fewshot is None else fewshot,
     )
 
 
@@ -281,7 +286,7 @@ def _validate_fewshot(item, idx: int) -> dict | None:
         {"reason": reason.strip(), "verdict": verdict, "category": cat, "severity": sev}, ensure_ascii=False
     )
     return {"id": item.get("id", f"#{idx}"), "user": user, "assistant": answer,
-            "target": tgt, "situation": item.get("situation")}
+            "target": tgt, "context": list(ctx), "situation": item.get("situation")}
 
 
 def load_fewshot(path: Path | None = None) -> list[dict]:
@@ -309,6 +314,18 @@ def load_fewshot(path: Path | None = None) -> list[dict]:
     if path == FEWSHOT_PATH:
         _fewshot_cache = (mtime, items)
     return items
+
+
+# 버전별로 측정에 쓴 few-shot 예시 id. 여기 없는 버전은 파일의 예시를 모두 씁니다.
+# v5a·v5b는 fs01~fs08(맥락 있는 대비 쌍 8개)로 측정했으므로, 뒤에 추가된 예시는 넣지 않습니다.
+_FS_V5 = tuple(f"fs{i:02d}" for i in range(1, 9))
+FEWSHOT_IDS_BY_VERSION: dict[str, tuple[str, ...]] = {"v5a": _FS_V5, "v5b": _FS_V5}
+
+
+def fewshots_for_version(version: str, items: list[dict]) -> list[dict]:
+    """버전에 정해진 few-shot id가 있으면 그 예시만 (파일 순서 유지), 없으면 전부."""
+    ids = FEWSHOT_IDS_BY_VERSION.get(version)
+    return items if ids is None else [ex for ex in items if ex["id"] in ids]
 
 
 def build_messages(system: str, fewshots: list[dict], situation_text: str, user_msg: str) -> list[dict]:
@@ -593,7 +610,7 @@ def judge_detailed(
         situation_text = render_situations(blocks, cfg.version)
     except OSError as e:
         return fail(f"프롬프트 파일 없음({Path(getattr(e, 'filename', '') or '').name or cfg.version})")
-    fewshots = load_fewshot() if cfg.fewshot else []
+    fewshots = fewshots_for_version(cfg.version, load_fewshot()) if cfg.fewshot else []
     out.fewshot_count = len(fewshots)
     user_msg = render_user_message(target, context)
 
