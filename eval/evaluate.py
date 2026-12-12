@@ -36,7 +36,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app import judge as judge_mod
-from app.filter import filter_msg
+from app.filter import describe_filter_options, filter_msg, filter_options_from_env
 from app.normalize import _decompose_to_jamo, normalize
 from app.schemas import FilterResult, Msg, NormResult
 
@@ -157,7 +157,8 @@ def predict_llm(row: Row) -> Prediction:
 
 
 def predict_hybrid(row: Row) -> Prediction:
-    filt = filter_msg(normalize(row.text), row.context, warned=False)
+    # FILTER_MODE=recall이면 재현율 우선 필터(#37). 기본(full)은 1차 실험과 같은 호출.
+    filt = filter_msg(normalize(row.text), row.context, warned=False, **filter_options_from_env())
     if filt.decision == "PASS":
         return Prediction(NEG, "PASS", False)
     if filt.decision == "BLOCK":
@@ -398,7 +399,8 @@ def main(argv: list[str] | None = None) -> int:
     if not rows:
         print(f"[경고] {data}에 평가할 행이 없습니다.")
         return 1
-    print(f"데이터: {data} ({len(rows)}건) | 방식: {', '.join(args.modes)}")
+    print(f"데이터: {data} ({len(rows)}건) | 방식: {', '.join(args.modes)}"
+          f" | hybrid 필터: {describe_filter_options(filter_options_from_env())}")
 
     results = run_all(rows, args.modes)
     if not results:

@@ -8,7 +8,7 @@ from collections import deque
 from itertools import count
 
 from app import sanction
-from app.filter import filter_msg
+from app.filter import filter_msg, filter_options_from_env
 from app.judge import judge
 from app.normalize import normalize
 from app.schemas import Judgement, Msg, ProcessResult
@@ -55,7 +55,7 @@ def process(msg: Msg) -> ProcessResult:
     # ② 정규화 → ③ 1차 필터
     norm = normalize(msg.text)
     warned = sanction.get_state(msg.user_id).status != "정상"
-    filt = filter_msg(norm, recent, warned=warned)
+    filt = filter_msg(norm, recent, warned=warned, **filter_options_from_env())
 
     if filt.decision == "PASS":
         return result(display_text=msg.text, tag="통과", stage="filter", llm_called=False)
