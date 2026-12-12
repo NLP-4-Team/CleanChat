@@ -20,7 +20,7 @@ dict·norm_dict는 filter_msg의 기준선 모드(dict_only·norm_dict)로 실�
     python -m eval.evaluate --modes dict,norm_dict           # API 키 없이 가능
     python -m eval.evaluate --modes hybrid --limit 20        # LLM 비용 절약
     python -m eval.evaluate --data data/test.csv --final     # 최종 실험 (1회)
-주의: 프롬프트·사전 수정은 dev.csv로만 확인하고, test.csv는 최종 실험에서 한 번만 씁니다.
+주의: 프롬프트·사전 수정은 dev.csv로만 확인하고, test.csv·test2.csv는 최종 실험에서 한 번만 씁니다.
 """
 from __future__ import annotations
 
@@ -43,6 +43,8 @@ from app.schemas import FilterResult, Msg, NormResult
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA = ROOT / "data" / "dev.csv"
 TEST_DATA = ROOT / "data" / "test.csv"
+TEST2_DATA = ROOT / "data" / "test2.csv"  # 2차 검증용 평가셋 (필터 개선 전에 동결)
+PROTECTED_DATA = (TEST_DATA, TEST2_DATA)
 DEFAULT_OUT = ROOT / "eval" / "results"
 
 MODES = ("dict", "norm_dict", "tfidf", "llm", "hybrid")
@@ -108,12 +110,14 @@ def load_rows(path: Path, limit: int | None = None) -> list[Row]:
 
 
 def check_data_allowed(path: Path, final: bool) -> None:
-    """평가용 test.csv는 --final일 때만 허용합니다."""
-    if path.resolve() == TEST_DATA.resolve() and not final:
-        raise SystemExit(
-            "data/test.csv는 최종 실험에서 한 번만 쓰는 평가용 데이터입니다. "
-            "정말 최종 실험이라면 --final을 함께 주세요."
-        )
+    """평가용 데이터(test.csv, test2.csv)는 --final일 때만 허용합니다."""
+    resolved = path.resolve()
+    for protected in PROTECTED_DATA:
+        if resolved == protected.resolve() and not final:
+            raise SystemExit(
+                f"data/{protected.name}는 최종 실험에서 한 번만 쓰는 평가용 데이터입니다. "
+                "정말 최종 실험이라면 --final을 함께 주세요."
+            )
 
 
 # ───────────────────────────── 방식별 판정 ─────────────────────────────

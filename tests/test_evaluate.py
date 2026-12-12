@@ -101,6 +101,27 @@ def test_test_csv_requires_final():
     ev.check_data_allowed(ev.DEFAULT_DATA, final=False)
 
 
+def test_test2_csv_requires_final():
+    with pytest.raises(SystemExit) as e:
+        ev.check_data_allowed(ev.TEST2_DATA, final=False)
+    assert "test2.csv" in str(e.value) and "--final" in str(e.value)
+    ev.check_data_allowed(ev.TEST2_DATA, final=True)
+
+
+def test_protected_data_matched_by_resolved_path():
+    # 상대 경로나 ..가 섞인 경로로 지정해도 같은 파일이면 막는다.
+    roundabout = ev.ROOT / "data" / ".." / "data" / "test2.csv"
+    with pytest.raises(SystemExit):
+        ev.check_data_allowed(roundabout, final=False)
+
+
+def test_main_blocks_test2_csv_without_final(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        ev.main(["--data", str(ev.TEST2_DATA), "--modes", "dict", "--out", str(tmp_path)])
+    assert "--final" in str(e.value)
+    assert not list(tmp_path.iterdir())
+
+
 def test_main_blocks_test_csv_without_final(tmp_path):
     with pytest.raises(SystemExit) as e:
         ev.main(["--data", str(ev.TEST_DATA), "--modes", "dict", "--out", str(tmp_path)])
