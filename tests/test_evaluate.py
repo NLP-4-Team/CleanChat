@@ -101,6 +101,27 @@ def test_test_csv_requires_final():
     ev.check_data_allowed(ev.DEFAULT_DATA, final=False)
 
 
+def test_test2_csv_requires_final():
+    with pytest.raises(SystemExit) as e:
+        ev.check_data_allowed(ev.TEST2_DATA, final=False)
+    assert "test2.csv" in str(e.value) and "--final" in str(e.value)
+    ev.check_data_allowed(ev.TEST2_DATA, final=True)
+
+
+def test_protected_data_matched_by_resolved_path():
+    # 상대 경로나 ..가 섞인 경로로 지정해도 같은 파일이면 막는다.
+    roundabout = ev.ROOT / "data" / ".." / "data" / "test2.csv"
+    with pytest.raises(SystemExit):
+        ev.check_data_allowed(roundabout, final=False)
+
+
+def test_main_blocks_test2_csv_without_final(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        ev.main(["--data", str(ev.TEST2_DATA), "--modes", "dict", "--out", str(tmp_path)])
+    assert "--final" in str(e.value)
+    assert not list(tmp_path.iterdir())
+
+
 def test_main_blocks_test_csv_without_final(tmp_path):
     with pytest.raises(SystemExit) as e:
         ev.main(["--data", str(ev.TEST_DATA), "--modes", "dict", "--out", str(tmp_path)])
@@ -228,3 +249,50 @@ def test_write_outputs(tmp_path, fake_judge):
     assert [r["id"] for r in p] == ["A", "B"]
     assert p[1]["dict_decision"] == "BLOCK" and p[1]["hybrid_pred"] == "악성"
     assert "hybrid_ms" in p[0]
+
+
+# ───────────── 캐시 유지·API 오류 중단 (#37) ─────────────
+def test_keep_cache_skips_clear(monkeypatch, fake_judge):
+    calls = []
+    monkeypatch.setattr(judge_mod, "reset_stats", lambda: calls.append("reset"))
+    monkeypatch.setattr(judge_mod, "clear_cache", lambda: calls.append("clear"))
+    ev.run_all([_row("용 가자", "정상")], ["llm", "hybrid"], keep_cache=True)
+    assert calls == ["reset", "reset"]
+
+
+def _failing_judge(monkeypatch, cause):
+    def fake(target, context, filt=None, warned=False):
+        judge_mod._stats["failures"] += 1
+        judge_mod._stats["failure_reasons"][cause] = judge_mod._stats["failure_reasons"].get(cause, 0) + 1
+        return judge_mod.fallback(cause)
+    monkeypatch.setattr(judge_mod, "judge", fake)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+
+
+def test_stop_on_api_error_aborts(monkeypatch):
+    _failing_judge(monkeypatch, "API 오류(AuthenticationError)")
+    with pytest.raises(ev.ApiErrorAbort, match="AuthenticationError"):
+        ev.run_all([_row("용 가자", "정상", id_="R1"), _row("가자", "정상", id_="R2")], ["llm"],
+                   stop_on_api_error=True)
+
+
+def test_stop_on_api_error_keeps_timeouts(monkeypatch):
+    _failing_judge(monkeypatch, "타임아웃(10s)")
+    r = ev.run_all([_row("용 가자", "정상")], ["llm"], stop_on_api_error=True)[0]
+    assert r.stats["failures"] == 1 and r.preds[0].pred == "정상"
+
+
+def test_api_error_without_flag_is_recorded(monkeypatch):
+    _failing_judge(monkeypatch, "API 오류(RateLimitError)")
+    r = ev.run_all([_row("용 가자", "정상")], ["llm"])[0]
+    assert r.stats["failures"] == 1
+
+
+def test_main_abort_writes_no_files(monkeypatch, tmp_path):
+    _failing_judge(monkeypatch, "API 오류(RateLimitError)")
+    data = tmp_path / "d.csv"
+    data.write_text("id,user_id,team,text,context,label,category,severity,type,author\n"
+                    "X1,미드,아군,용 가자,,정상,없음,0,일반채팅,B\n", encoding="utf-8")
+    out = tmp_path / "out"
+    assert ev.main(["--data", str(data), "--modes", "llm", "--out", str(out), "--stop-on-api-error"]) == 2
+    assert not out.exists()

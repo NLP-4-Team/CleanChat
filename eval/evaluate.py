@@ -20,7 +20,7 @@ dict·norm_dict는 filter_msg의 기준선 모드(dict_only·norm_dict)로 실�
     python -m eval.evaluate --modes dict,norm_dict           # API 키 없이 가능
     python -m eval.evaluate --modes hybrid --limit 20        # LLM 비용 절약
     python -m eval.evaluate --data data/test.csv --final     # 최종 실험 (1회)
-주의: 프롬프트·사전 수정은 dev.csv로만 확인하고, test.csv는 최종 실험에서 한 번만 씁니다.
+주의: 프롬프트·사전 수정은 dev.csv로만 확인하고, test.csv·test2.csv는 최종 실험에서 한 번만 씁니다.
 """
 from __future__ import annotations
 
@@ -36,13 +36,15 @@ from datetime import datetime
 from pathlib import Path
 
 from app import judge as judge_mod
-from app.filter import filter_msg
+from app.filter import describe_filter_options, filter_msg, filter_options_from_env
 from app.normalize import _decompose_to_jamo, normalize
 from app.schemas import FilterResult, Msg, NormResult
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA = ROOT / "data" / "dev.csv"
 TEST_DATA = ROOT / "data" / "test.csv"
+TEST2_DATA = ROOT / "data" / "test2.csv"  # 2차 검증용 평가셋 (필터 개선 전에 동결)
+PROTECTED_DATA = (TEST_DATA, TEST2_DATA)
 DEFAULT_OUT = ROOT / "eval" / "results"
 
 MODES = ("dict", "norm_dict", "tfidf", "llm", "hybrid")
@@ -108,12 +110,14 @@ def load_rows(path: Path, limit: int | None = None) -> list[Row]:
 
 
 def check_data_allowed(path: Path, final: bool) -> None:
-    """평가용 test.csv는 --final일 때만 허용합니다."""
-    if path.resolve() == TEST_DATA.resolve() and not final:
-        raise SystemExit(
-            "data/test.csv는 최종 실험에서 한 번만 쓰는 평가용 데이터입니다. "
-            "정말 최종 실험이라면 --final을 함께 주세요."
-        )
+    """평가용 데이터(test.csv, test2.csv)는 --final일 때만 허용합니다."""
+    resolved = path.resolve()
+    for protected in PROTECTED_DATA:
+        if resolved == protected.resolve() and not final:
+            raise SystemExit(
+                f"data/{protected.name}는 최종 실험에서 한 번만 쓰는 평가용 데이터입니다. "
+                "정말 최종 실험이라면 --final을 함께 주세요."
+            )
 
 
 # ───────────────────────────── 방식별 판정 ─────────────────────────────
@@ -153,7 +157,8 @@ def predict_llm(row: Row) -> Prediction:
 
 
 def predict_hybrid(row: Row) -> Prediction:
-    filt = filter_msg(normalize(row.text), row.context, warned=False)
+    # FILTER_MODE=recall이면 재현율 우선 필터(#37). 기본(full)은 1차 실험과 같은 호출.
+    filt = filter_msg(normalize(row.text), row.context, warned=False, **filter_options_from_env())
     if filt.decision == "PASS":
         return Prediction(NEG, "PASS", False)
     if filt.decision == "BLOCK":
@@ -234,15 +239,34 @@ def has_api_key() -> bool:
     return bool(judge_mod.load_config().api_key)
 
 
-def run_mode(mode: str, rows: list[Row], predictor) -> ModeResult:
+class ApiErrorAbort(RuntimeError):
+    """--stop-on-api-error: 타임아웃이 아닌 판정 실패(API 오류·키 없음 등)가 나면 즉시 중단."""
+
+
+def _check_api_errors(mode: str, row: Row) -> None:
+    reasons = judge_mod.get_stats().get("failure_reasons", {})
+    bad = {k: v for k, v in reasons.items() if not k.startswith("타임아웃")}
+    if bad:
+        raise ApiErrorAbort(f"{mode} {row.id}: 타임아웃이 아닌 판정 실패 {bad}")
+
+
+def run_mode(mode: str, rows: list[Row], predictor, *, keep_cache: bool = False,
+             stop_on_api_error: bool = False) -> ModeResult:
+    """keep_cache=True면 앞 모드의 판정 캐시를 지우지 않습니다(같은 입력은 API를 다시 부르지 않음).
+
+    캐시 적중 행의 처리 시간은 API 지연이 빠진 값이므로 지연 비교에 그대로 쓰면 안 됩니다.
+    """
     judge_mod.reset_stats()
-    judge_mod.clear_cache()
+    if not keep_cache:
+        judge_mod.clear_cache()
     preds: list[Prediction] = []
     for row in rows:
         started = time.perf_counter()
         p = predictor(row)
         p.ms = (time.perf_counter() - started) * 1000
         preds.append(p)
+        if stop_on_api_error:
+            _check_api_errors(mode, row)
     metrics = compute_metrics([r.label for r in rows], [p.pred for p in preds], [r.type for r in rows])
     n = len(rows)
     return ModeResult(
@@ -256,7 +280,8 @@ def run_mode(mode: str, rows: list[Row], predictor) -> ModeResult:
     )
 
 
-def run_all(rows: list[Row], modes: list[str], warn=print) -> list[ModeResult]:
+def run_all(rows: list[Row], modes: list[str], warn=print, *, keep_cache: bool = False,
+            stop_on_api_error: bool = False) -> list[ModeResult]:
     """선택한 방식을 순서대로 실행합니다. 실행할 수 없는 방식은 경고만 하고 건너뜁니다."""
     results: list[ModeResult] = []
     key_ok = has_api_key() if any(m in LLM_MODES for m in modes) else True
@@ -272,7 +297,8 @@ def run_all(rows: list[Row], modes: list[str], warn=print) -> list[ModeResult]:
             continue
         else:
             predictor = PREDICTORS[mode]
-        results.append(run_mode(mode, rows, predictor))
+        results.append(run_mode(mode, rows, predictor, keep_cache=keep_cache,
+                                stop_on_api_error=stop_on_api_error))
     return results
 
 
@@ -377,6 +403,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=None, help="앞에서 N건만 평가")
     parser.add_argument("--out", default=str(DEFAULT_OUT), help="결과 폴더 (기본 eval/results/)")
     parser.add_argument("--final", action="store_true", help="평가용 data/test.csv 사용 허가 (최종 실험 1회)")
+    parser.add_argument("--keep-cache", action="store_true",
+                        help="모드 사이에 LLM 판정 캐시를 유지 (예: --modes llm,hybrid에서 같은 입력 재사용)")
+    parser.add_argument("--stop-on-api-error", action="store_true",
+                        help="타임아웃이 아닌 판정 실패가 1건이라도 나면 결과 파일을 쓰지 않고 중단")
     args = parser.parse_args(argv)
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -394,9 +424,15 @@ def main(argv: list[str] | None = None) -> int:
     if not rows:
         print(f"[경고] {data}에 평가할 행이 없습니다.")
         return 1
-    print(f"데이터: {data} ({len(rows)}건) | 방식: {', '.join(args.modes)}")
+    print(f"데이터: {data} ({len(rows)}건) | 방식: {', '.join(args.modes)}"
+          f" | hybrid 필터: {describe_filter_options(filter_options_from_env())}")
 
-    results = run_all(rows, args.modes)
+    try:
+        results = run_all(rows, args.modes, keep_cache=args.keep_cache,
+                          stop_on_api_error=args.stop_on_api_error)
+    except ApiErrorAbort as e:
+        print(f"[중단] {e} → 결과 파일을 쓰지 않았습니다.")
+        return 2
     if not results:
         print("[경고] 실행된 방식이 없습니다.")
         return 1

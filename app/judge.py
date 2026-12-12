@@ -54,6 +54,7 @@ HOLD_SARCASM, HOLD_SIMILAR, HOLD_WARNED = "hold_sarcasm", "hold_similar", "hold_
 
 # filter.matched 접두어 규칙 (A와 합의): "비꼼:<신호>", "유사:<사전 단어>", "경고유저"
 PREFIX_SARCASM, PREFIX_SIMILAR, TOKEN_WARNED = "비꼼:", "유사:", "경고유저"
+PREFIX_REVIEW = "검토:"  # recall 필터의 검토 사유 (#37). 상황 블록을 붙이지 않음 → LLM 입력은 LLM 단독과 같음
 
 RESPONSE_SCHEMA = {
     "type": "json_schema",
@@ -206,6 +207,8 @@ def parse_hold_reasons(filt: FilterResult | None, warned: bool = False) -> HoldR
                 r.similar.append(word)
         elif item.startswith(TOKEN_WARNED):
             r.warned = True
+        elif item.startswith(PREFIX_REVIEW):
+            continue
         else:
             if signals is None:
                 signals = _load_sarcasm_signals()
