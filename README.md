@@ -75,8 +75,8 @@
 | 허용 표현 | 59 | `개잘함`처럼 욕처럼 보이는 정상 은어를 차단에서 제외 |
 | 비꼼 신호 | 강한 51, 약한 19 | 강한 신호가 있으면 LLM 판정으로, 약한 신호만으로는 넘기지 않음 |
 | few-shot 예시 | 12 | LLM 프롬프트 예시 (기본 설정에서 사용. 최종 버전 v5a는 측정에 쓴 fs01~fs08 8개만 넣음) |
-| 개발용 데이터 | 50 (계획 80) | 사전과 프롬프트 조정 |
-| 평가용 데이터 | 0 (계획 200) | 최종 비교 실험에만 사용 |
+| 개발용 데이터 | 120 (dev.csv 50건 + testset_B 70건, 프롬프트 튜닝에 사용) | 사전과 프롬프트 조정 |
+| 평가용 데이터 | 210 (A·C·D 팀원이 70건씩 직접 작성, 튜닝에 미사용) | 최종 비교 실험에만 사용 |
 
 > **출처**: 욕설 사전은 [doublems/korean-bad-words](https://github.com/doublems/korean-bad-words), [yoonheyjung/badwords-ko](https://github.com/yoonheyjung/badwords-ko)(MIT)를 참고해 팀이 정리했습니다.
 
