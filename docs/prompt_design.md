@@ -1,6 +1,6 @@
 # LLM 맥락 판정 프롬프트 설계
 
-> 담당: B · 코드 `app/judge.py` · 프롬프트 `app/prompts/` · 개선 기록 [prompt_log.md](prompt_log.md)
+> 담당: B(신정우) · 코드 `app/judge.py` · 프롬프트 `app/prompts/` · 개선 기록 [prompt_log.md](prompt_log.md)
 
 1차 필터가 HOLD(애매함)로 넘긴 메시지만 앞 대화와 함께 LLM에 보내 판정합니다.
 이 문서는 프롬프트의 **구조와 그 이유**를 기록합니다. 버전별로 무엇을 바꿨고 지표가 어떻게 변했는지는 prompt_log.md에 있습니다.
@@ -49,7 +49,7 @@ messages = [
 - `verdict`: `악성` / `정상`
 - `category`: `욕설` / `패드립` / `성별·지역 비하` / `조롱` / `없음`
 - `severity`: 0~5. 정상이면 `category: "없음"`, `severity: 0`이어야 합니다. 악성이면 `없음`을 쓸 수 없고 severity는 1~5입니다.
-- `situation`: 선택 항목 (`sarcasm` / `similar` / `warned`). 지금은 쓰지 않고, 상황별 예시 선택(v3 후보)에 씁니다.
+- `situation`: 선택 항목 (`sarcasm` / `similar` / `warned`). 상황별 예시 선택을 위해 만든 칸이지만, 최종 버전에서는 쓰지 않습니다.
 - 형식이 틀린 항목은 하나씩 건너뛰고 경고 로그를 남깁니다. 쓸 수 있는 항목이 없거나 파일이 배열이 아니면 few-shot 없이 동작합니다.
 - 예시 문장은 `dev.csv`·`test.csv`에 있는 문장과 겹치면 안 됩니다. `try_judge`가 겹치는 문장을 찾으면 경고를 냅니다.
 
@@ -85,7 +85,7 @@ messages = [
   - `warned`는 pipeline이 제재 상태로 계산해서 넘깁니다 (`status != "정상"`).
 - **블록에 넣는 값:** `{signals}`와 `{words}`에는 필터 사전 쪽 단어만 들어갑니다. 길이 20자, 최대 5개로 자르고 정리한 뒤 넣습니다. 채팅 원문은 system 메시지에 절대 넣지 않습니다.
 - **기록:** 어떤 블록이 붙었는지(`with_context+hold_sarcasm` 형식)는 로그와 채점 CSV의 `situations` 열에 남고, 채점 요약에는 블록 조합별 정확도가 나옵니다.
-- **적군·아군 대상 블록은 v1에서 넣지 않았습니다.** 대상은 코드로 미리 알 수 없어서 블록을 붙일 조건을 정할 수 없습니다. 판정 원칙 2번과 맥락 읽는 법 2번이 이미 다룹니다. v1 오류 분석에서 대상 오인이 많이 나오면 v2 후보(출력 `target` 필드)로 다룹니다.
+- **적군·아군 대상 블록은 v1에서 넣지 않았습니다.** 대상은 코드로 미리 알 수 없어서 블록을 붙일 조건을 정할 수 없습니다. 판정 원칙 2번과 맥락 읽는 법 2번이 이미 다룹니다. v1 오류 분석에서 대상 오인은 19건 중 2건이라, 이 블록은 이후 버전에도 넣지 않았습니다.
 
 ### 상황 블록을 왜 판정 대상 바로 앞에 두는가
 
@@ -105,7 +105,7 @@ messages = [
   - 처음에는 자동 캐싱 최소 길이(1024토큰)보다 짧아서 캐싱 효과가 없을 것으로 봤습니다.
   - **실측(2026-12-06, dev 120건)에서는 입력 토큰의 86~90%가 캐시 적중**이었습니다. 1건당 입력은 평균 약 1,171토큰입니다.
   - json_schema 출력 형식 등이 앞부분 토큰에 더해져 1024토큰을 넘는 것으로 보입니다.
-- **few-shot을 켠 버전:** 예시만큼 고정된 앞부분이 늘어나 1024토큰을 넘을 것으로 보입니다. 다만 실제 효과는 **아직 확인하지 않았습니다.** `try_judge` 결과의 `cached_input_tokens`(API `usage.prompt_tokens_details.cached_tokens`)로 실측한 뒤 이 절에 적습니다.
+- **few-shot을 켠 버전:** 예시만큼 고정된 앞부분이 늘어납니다. `try_judge` 결과의 `cached_input_tokens`(API `usage.prompt_tokens_details.cached_tokens`)로 실측한 캐시 적중률은 v5a + gpt-4o-mini 92.7%, v5a + gpt-4o 73.0%·87.3%(2회)였습니다([prompt_log.md](prompt_log.md)).
 - json_schema 출력 형식이 입력 토큰에 얼마나 더해지는지도 실측값(`input_tokens`)으로만 판단합니다.
 
 ## 4. 출력 스키마
@@ -175,5 +175,5 @@ API 호출 (timeout=LLM_TIMEOUT_SEC, SDK 자체 재시도 끔)
 - **`get_stats()` 반환값:**
   - 횟수: `judge_calls`, `api_calls`, `cache_hits`, `cache_hit_rate`, `retries`, `failures`, `failure_reasons`, `json_object_fallbacks`, `corrections`
   - 토큰·지연·비용: `input_tokens`, `cached_input_tokens`, `output_tokens`, `avg_latency_ms`, `est_cost_usd`
-- **비용 단가:** `PRICES_PER_1M` 상수에 1M 토큰당 USD로 들어 있습니다 (gpt-4o-mini 입력 0.15 / 캐시 입력 0.075 / 출력 0.60, gpt-4o 2.50 / 1.25 / 10.00). **최종 실험 전에 OpenAI 가격 페이지와 대조해야 합니다.**
+- **비용 단가:** `PRICES_PER_1M` 상수에 1M 토큰당 USD로 들어 있습니다 (gpt-4o-mini 입력 0.15 / 캐시 입력 0.075 / 출력 0.60, gpt-4o 2.50 / 1.25 / 10.00). 실험 문서의 비용은 모두 이 단가로 계산한 추정치입니다.
 - **평가 스크립트용 함수:** `judge_detailed()`는 판정 결과와 함께 상황 블록, 캐시 여부, 지연, 토큰, 실패 원인을 돌려줍니다. `judge()`는 이 함수를 감싸기만 합니다.

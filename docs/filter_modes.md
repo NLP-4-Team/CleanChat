@@ -1,4 +1,7 @@
-# 비교 실험 모드 (A, 12월 4일)
+# 비교 실험 모드
+
+> 담당: A(윤현식) · 12월 4일 비교 실험(사전 단독, 정규화 + 사전)을 위해 1차 필터에 추가한 모드입니다.
+> 2차 실험에서 추가한 재현율 우선 모드(`recall`)는 [experiment_v2.md](experiment_v2.md) 3절에 있습니다.
 
 ## 인터페이스
 
@@ -31,24 +34,21 @@ dict_only와 norm_dict의 차이는 검사 문자열뿐이다. 사전 매칭 규
 | 시발점 | BLOCK | BLOCK | PASS |
 | gg (경고 유저) | PASS | PASS | HOLD |
 
-## B 평가 코드 연결
+## 평가 코드와의 연결
 
-develop의 eval/evaluate.py는 아직 임시 구현이다. 원격 feat/19-evaluate의 기준선 호출도 mode를 지정하지 않아 그대로는 전체 필터가 실행된다.
-해당 작업 브랜치의 아래 두 호출을 연결해야 한다:
+`eval/evaluate.py`(B)는 방식마다 아래처럼 필터를 부릅니다.
 
 ```python
-# predict_dict: 원문으로 NormResult를 만드는 기존 코드는 유지
+# dict (사전 단독): 원문으로 만든 NormResult
 filt = filter_msg(norm, row.context, mode='dict_only', warned=False)
-# predict_norm_dict
+# norm_dict (정규화 + 사전)
 filt = filter_msg(normalize(row.text), row.context, mode='norm_dict', warned=False)
-# predict_hybrid: 기존 기본값 full 호출 유지
+# hybrid (단계형): FILTER_MODE 환경변수에 따라 full 또는 recall
+filt = filter_msg(normalize(row.text), row.context, warned=False, **filter_options_from_env())
 ```
 
-평가 CLI의 dict 이름은 그대로 두고 필터 인자에만 dict_only를 사용한다.
-기준선에서 HOLD를 기대하던 B의 테스트는 PASS 및 HOLD 0건을 기대하도록 변경해야 한다.
-filter_msg mock에도 mode 인자를 받을 수 있게 해야 한다.
-시간 비교 시 dict 모드에서는 normalize를 호출하지 않아야 정규화 비용까지 비교 가능하다.
-B의 브랜치와 코드는 변경하거나 push하지 않는다. 연결 수정은 별도 검증 사본에서만 확인한다.
+- 평가 CLI의 방식 이름은 `dict`로 두고 필터 인자에만 `dict_only`를 씁니다.
+- dict 방식에서는 normalize를 호출하지 않으므로, 처리 시간 비교에 정규화 비용 차이가 드러납니다.
 
 ## 검증
 
@@ -58,11 +58,12 @@ python -m pytest -q
 모드별 판정, 기본 full 호환, 원문 선택, 경고/맥락 무시, 사전만 있는 환경, 잘못된 모드 오류 및 캐시 격리를 검증한다.
 실제 LLM API 및 평가용 test.csv는 사용하지 않는다. 정규화 규칙과 데이터 파일도 변경하지 않는다.
 
-## 2026-12-03 검증 결과
+## 개발 기록 (2026-12-03 검증)
+
+구현 당시의 기록입니다. 테스트 수와 데이터 건수는 그때 기준입니다.
 
 - develop 43a5268 기준: 새 모드 테스트 40개 포함 전체 369개 통과.
-- B의 feat/19-evaluate(b430ba4) 사본에 두 호출/테스트 연결 수정 후 전체 389개 통과.
-- 개발용 50건으로 B의 CLI 실행 확인: dict 정확도 0.640 / F1 0.308,
+- 평가 코드 연결 후 전체 389개 통과.
+- 당시 개발용 50건으로 평가 CLI 실행: dict 정확도 0.640 / F1 0.308,
   norm_dict 정확도 0.680 / F1 0.429. 두 모드 모두 HOLD 0건, API 호출 0회.
-- 이는 개발 데이터의 기준선 결과이며 최종 평가 결과 또는 full/하이브리드 성능이 아니다.
-- B 브랜치 연결은 아직 원격에 반영하지 않았다. 연결 패치는 별도 전달용으로 제공한다.
+- 이는 개발 데이터의 기준선 결과이며, 최종 결과는 [experiment.md](experiment.md)에 있다.
