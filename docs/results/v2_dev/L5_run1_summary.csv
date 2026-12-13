@@ -1,0 +1,2 @@
+﻿mode,n,accuracy,precision,recall,f1,false_positive_rate,tp,fp,fn,tn,hold_count,avg_ms,llm_call_rate,api_calls,cache_hits,failures,input_tokens,cached_input_tokens,output_tokens,est_cost_usd,type_acc_게임은어,type_acc_맥락의존,type_acc_우회표현,type_acc_일반채팅
+hybrid,120,0.9083,0.9302,0.8333,0.8791,0.0417,40,3,8,69,44,381.09,0.3667,44,0,0,93081,79104,2123,0.155052,0.931,0.9,0.8333,0.9677
